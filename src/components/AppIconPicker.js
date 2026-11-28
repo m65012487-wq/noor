@@ -4,7 +4,9 @@ import { requireOptionalNativeModule } from 'expo-modules-core';
 import Text from './AppText';
 import { COLORS, RADIUS, SPACING, TYPE } from '../constants/theme';
 import { useLang } from '../i18n/LanguageContext';
+import { loadJSON, saveJSON } from '../utils/helpers';
 
+const ICON_KEY = 'appIconChoice';
 const native = Platform.OS === 'ios' ? requireOptionalNativeModule('NoorIcons') : null;
 const icons = [
   { name: '', source: require('../../assets/icon.png') },
@@ -30,11 +32,21 @@ export default function AppIconPicker({ accent }) {
   const [failed, setFailed] = useState(false);
   const changing = useRef(false);
 
+  // Какая иконка стоит. alternateIconName у переподписанного приложения (eSign)
+  // бывает пустым, хотя иконка сменилась, — тогда рамка навсегда оставалась на
+  // классической. Поэтому выбор ещё и запоминаем: пустой ответ системы при
+  // запомненной альтернативной иконке не перебивает её.
   useEffect(() => {
     let active = true;
-    native?.getIcon().then(({ supported, name }) => {
-      if (active && supported) setSelected(name);
-    }).catch(() => {});
+    (async () => {
+      try {
+        const { supported, name } = await native.getIcon();
+        if (!supported) return;
+        const saved = await loadJSON(ICON_KEY, null);
+        const known = icons.some(icon => icon.name === saved);
+        if (active) setSelected(name || (known ? saved : ''));
+      } catch { /* модуля нет — выбора иконки нет */ }
+    })();
     return () => { active = false; };
   }, []);
 
@@ -45,11 +57,20 @@ export default function AppIconPicker({ accent }) {
     changing.current = true;
     setBusy(true);
     setFailed(false);
+    let ok = true;
+    try { await native.setIcon(name); } catch { ok = false; }
     try {
-      await native.setIcon(name);
-      setSelected(name);
+      // iOS иногда возвращает ошибку, уже сменив иконку: верим тому, что стоит.
+      const actual = (await native.getIcon()).name;
+      if (actual === name) ok = true;
+      if (ok) {
+        setSelected(name);
+        await saveJSON(ICON_KEY, name);
+      } else {
+        setFailed(true);
+      }
     } catch {
-      setFailed(true);
+      if (ok) { setSelected(name); await saveJSON(ICON_KEY, name); } else setFailed(true);
     } finally {
       changing.current = false;
       setBusy(false);

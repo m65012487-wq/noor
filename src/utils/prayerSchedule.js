@@ -26,12 +26,24 @@ export function getPrayerDay(options, date = new Date()) {
   pending.set(key, task);
   return task;
 }
+// День, посчитанный запасным способом без сети, хранится недолго: как только
+// источник снова отвечает, его время заменяет приближённое. Иначе один офлайн-
+// запуск оставлял запасной расчёт и плашку «нет связи» на все 9 дней окна.
+export const FALLBACK_RETRY_MS = 30 * 60000;
 async function loadDay(key, options, date) {
   let cached;
   try { cached = JSON.parse(await AsyncStorage.getItem(key)); } catch {}
-  if (cached) return cached;
+  const staleFallback = cached?.offlineFallback && !(Date.now() - (cached.savedAt || 0) < FALLBACK_RETRY_MS);
+  if (cached && !staleFallback) return cached;
   let offlineFallback = false;
-  const raw = await getPrayerTimes2({ ...options, date, onFallback: () => { offlineFallback = true; } });
+  let raw;
+  try {
+    raw = await getPrayerTimes2({ ...options, date, onFallback: () => { offlineFallback = true; } });
+  } catch (e) {
+    // Повторная попытка не удалась совсем — прежний запасной расчёт лучше ошибки.
+    if (cached) return cached;
+    throw e;
+  }
   const dateKey = localDateKey(date);
   const timings = Object.fromEntries(PRAYER_ORDER.map(name => {
     const time = raw[name]?.match(/^\d{2}:\d{2}/)?.[0];
@@ -40,6 +52,7 @@ async function loadDay(key, options, date) {
   }));
   const result = { date: dateKey, timings, sourceId: options.sourceId, offlineFallback,
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone };
+  if (offlineFallback) result.savedAt = Date.now();
   try { await AsyncStorage.setItem(key, JSON.stringify(result)); } catch {}
   return result;
 }

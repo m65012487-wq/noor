@@ -5,13 +5,15 @@ import { ensurePermission } from './prayerNotifications';
 import { loadJSON, saveJSON } from './helpers';
 import { localDateKey, prayerMoment } from './calendarDate';
 
-// Будильник на Фаджр: до четырёх сигналов каждое из трёх ближайших утр, с
-// Фаджра до восхода, пока человек не отметит «Я проснулся».
+// Будильник на Фаджр на три ближайших утра: с Фаджра через выбранный интервал
+// и последний звонок за 15 минут до восхода, пока человек не отметит в
+// приложении «Я проснулся». Свайп или кнопка на экране будильника гасят только
+// текущий звонок — iOS не даёт запретить их, поэтому цепочка просто идёт дальше.
 //
 // На iOS 26 это настоящие системные будильники (AlarmKit, модуль noor-alarm):
-// звенят в беззвучном режиме и в фокусе «Сон», экран будильника с кнопкой
-// «Стоп». На старых iOS или без разрешения на будильники — уведомления, как
-// раньше: они такими правами не обладают.
+// звенят в беззвучном режиме и в фокусе «Сон». На старых iOS или без
+// разрешения на будильники — уведомления: они такими правами не обладают, и
+// мест для них меньше (см. NOTIF_FIRST_RINGS).
 
 const TAG = 'fajr-alarm';
 const KIT_IDS = 'fajrAlarmKitIds';
@@ -66,6 +68,29 @@ async function scheduleNotification(content, date) {
   }
 }
 
+// Последний звонок — за 15 минут до восхода: ещё успеть совершить намаз.
+export const LAST_CALL_MIN = 15;
+// Системных будильников на утро — не больше этого (интервал 3 мин на долгом окне).
+const KIT_MAX_PER_MORNING = 30;
+// Уведомлениям iOS даёт 64 места на приложение, 45 из них — напоминания о
+// намазе. Поэтому без AlarmKit на утро ставятся первые четыре звонка и
+// последний: 3 утра × 5 = 15 мест.
+const NOTIF_FIRST_RINGS = 4;
+
+// Моменты звонков одного утра: с Фаджра через интервал до последнего звонка
+// (восход − 15 мин) и сам последний звонок. Если окно короче 15 минут
+// (высокие широты), остаётся один звонок в момент Фаджра.
+export function ringTimes(window, interval, kit) {
+  const step = Math.max(1, interval) * 60000;
+  const last = Math.max(window.from, window.to - LAST_CALL_MIN * 60000);
+  const times = [];
+  const limit = kit ? KIT_MAX_PER_MORNING - 1 : NOTIF_FIRST_RINGS;
+  // Звонок ближе минуты к последнему не ставим: он слился бы с ним.
+  for (let t = window.from; t < last - 60000 && times.length < limit; t += step) times.push(t);
+  times.push(last);
+  return times;
+}
+
 export async function scheduleFajrDays(days, labels) {
   const settings = await getFajrAlarmSettings();
   await cancelFajrAlarm();
@@ -87,12 +112,17 @@ export async function scheduleFajrDays(days, labels) {
   let error = null;
   const kitIds = [];
   for (const window of windows) {
-    for (let i = 0; i < 4; i += 1) {
-      const time = window.from + i * Math.max(1, settings.interval) * 60000;
-      if (time <= now || time >= window.to) continue;
+    const rings = ringTimes(window, settings.interval, kit);
+    for (const time of rings) {
+      if (time <= now) continue;
+      const last = time === rings[rings.length - 1];
       try {
         if (kit) {
-          kitIds.push({ id: await NoorAlarm.schedule(time, labels.title, labels.stop, SOUND), day: window.date });
+          // «Стоп» системного экрана гасит только этот звонок: следующий придёт
+          // через интервал, поэтому кнопка честно называется «Отложить».
+          // Выключает цепочку лишь «Я проснулся» в приложении (markAwake).
+          const button = last ? labels.stop : (labels.snooze || labels.stop);
+          kitIds.push({ id: await NoorAlarm.schedule(time, labels.title, button, SOUND), day: window.date });
         } else {
           level = await scheduleNotification({ title: labels.title, body: labels.body, sound: SOUND,
             data: { tag: TAG, day: window.date } }, new Date(time));

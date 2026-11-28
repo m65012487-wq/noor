@@ -210,6 +210,7 @@ export default function PrayerTimesScreen() {
         title: t('fajr_alarm_title'),
         body: t('fajr_alarm_body'),
         stop: t('stop'),
+        snooze: t('fajr_alarm_snooze'),
       });
       if (!cancelled) setAlarmWindow(await isInAlarmWindow() && (await getFajrAlarmSettings()).enabled);
     }).catch(() => { if (!cancelled) setError(t('prayer_notif_update_failed')); });

@@ -519,6 +519,40 @@ test('dated snapshots are shared; next Fajr uses tomorrow actual time', async ()
   assert.equal(events.next.time, '05:12'); assert.equal(events.next.date.getDate(), 14);
   assert.equal(events.afterNext.name, 'Dhuhr');
 });
+test('an offline fallback day is retried after 30 minutes, and kept if the retry fails', async () => {
+  const store = new Map(); let mode = 'offline'; let calls = 0;
+  const storage = { getItem: async k => store.get(k), setItem: async (k, v) => store.set(k, v) };
+  const times = { Fajr: '05:10', Sunrise: '06:30', Dhuhr: '12:10', Asr: '15:30', Maghrib: '18:00', Isha: '20:00' };
+  const source = { getPrayerTimes2: async ({ onFallback }) => {
+    calls++;
+    if (mode === 'offline') { onFallback(); return { ...times, Isha: '19:58' }; }
+    if (mode === 'broken') throw new Error('down');
+    return times;
+  } };
+  const schedule = loader({ '@react-native-async-storage/async-storage': storage, './prayerSource': source })('src/utils/prayerSchedule.js');
+  const options = { lat: 43, lng: 43, sourceId: 'mwl_intl', school: 'shafi' };
+  const date = new Date(2026, 8, 13);
+  const realNow = Date.now; let now = realNow();
+  Date.now = () => now;
+  try {
+    assert.equal((await schedule.getPrayerDay(options, date)).offlineFallback, true);
+    // В пределах 30 минут — из кэша, без нового запроса.
+    mode = 'online'; now += 10 * 60000;
+    assert.equal((await schedule.getPrayerDay(options, date)).offlineFallback, true);
+    assert.equal(calls, 1);
+    // Позже — повтор; если источник лежит совсем, остаётся прежний расчёт.
+    mode = 'broken'; now += 30 * 60000;
+    assert.equal((await schedule.getPrayerDay(options, date)).timings.Isha, '19:58');
+    // Сеть вернулась — время источника заменяет приближённое и хранится насовсем.
+    mode = 'online';
+    const fresh = await schedule.getPrayerDay(options, date);
+    assert.equal(fresh.offlineFallback, false);
+    assert.equal(fresh.timings.Isha, '20:00');
+    now += 24 * 3600000; const before = calls;
+    await schedule.getPrayerDay(options, date);
+    assert.equal(calls, before);
+  } finally { Date.now = realNow; }
+});
 test('alarm plans future mornings, and waking cancels only that day', async () => {
   const stored = { fajrAlarmEnabled: true, fajrAlarmInterval: 5 };
   const scheduled = [];
@@ -533,10 +567,14 @@ test('alarm plans future mornings, and waking cancels only that day', async () =
   })('src/utils/fajrAlarm.js');
   const days = Array.from({ length: 3 }, (_, i) => { const date = new Date(); date.setDate(date.getDate()+i+1);
     return { date: dates.localDateKey(date), timings: { Fajr: '05:00', Sunrise: '06:00' } }; });
-  assert.equal(await alarm.scheduleFajrDays(days, { title: 'Fajr', body: 'Wake' }), 12);
+  // Без AlarmKit: первые четыре звонка утра и последний за 15 минут до восхода.
+  assert.equal(await alarm.scheduleFajrDays(days, { title: 'Fajr', body: 'Wake' }), 15);
   assert.ok(scheduled.every(n => n.trigger.date > new Date()));
+  const firstMorning = scheduled.filter(n => n.content.data.day === days[0].date)
+    .map(n => n.trigger.date).sort((a, b) => a - b).map(d => `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`);
+  assert.deepEqual(firstMorning, ['5:00', '5:05', '5:10', '5:15', '5:45']);
   await alarm.markAwake();
-  assert.equal(scheduled.length, 12);
+  assert.equal(scheduled.length, 15);
 });
 test('on iOS 26 the Fajr alarm uses system alarms, and waking cancels only that morning', async () => {
   const stored = { fajrAlarmEnabled: true, fajrAlarmInterval: 5 };
@@ -553,19 +591,26 @@ test('on iOS 26 the Fajr alarm uses system alarms, and waking cancels only that 
   })('src/utils/fajrAlarm.js');
   const days = Array.from({ length: 3 }, (_, i) => { const date = new Date(); date.setDate(date.getDate() + i + 1);
     return { date: dates.localDateKey(date), timings: { Fajr: '05:00', Sunrise: '06:00' } }; });
-  assert.equal(await alarm.scheduleFajrDays(days, { title: 'Fajr', body: 'Wake', stop: 'Stop' }), 12);
-  assert.equal(kit.size, 12);
+  const labels = { title: 'Fajr', body: 'Wake', stop: 'Stop', snooze: 'Snooze' };
+  // Системный будильник звенит всё окно: 05:00…05:40 через 5 минут и 05:45
+  // (за 15 минут до восхода) — 10 звонков на утро, пока не нажато «Я проснулся».
+  assert.equal(await alarm.scheduleFajrDays(days, labels), 30);
+  assert.equal(kit.size, 30);
   assert.equal(notes.length, 0);
-  assert.ok([...kit.values()].every(a => a.stop === 'Stop' && a.sound === 'alarm.wav' && a.time > Date.now()));
+  assert.ok([...kit.values()].every(a => a.sound === 'alarm.wav' && a.time > Date.now()));
+  // Кнопка экрана будильника лишь откладывает; «Стоп» — только у последнего звонка утра.
+  assert.equal([...kit.values()].filter(a => a.stop === 'Stop').length, 3);
+  const lastOfMorning = [...kit.values()].filter(a => a.stop === 'Stop').map(a => new Date(a.time));
+  assert.ok(lastOfMorning.every(d => d.getHours() === 5 && d.getMinutes() === 45));
   assert.equal((await alarm.getFajrAlarmStatus()).level, 'alarmkit');
-  // «Проснулся» в окне первого утра снимает только его четыре будильника.
+  // «Проснулся» в окне первого утра снимает только его звонки.
   const realNow = Date.now;
   Date.now = () => stored.fajrAlarmWindows[0].from + 60000;
   try { await alarm.markAwake(); } finally { Date.now = realNow; }
-  assert.equal(kit.size, 8);
+  assert.equal(kit.size, 20);
   // Повторное планирование не плодит будильники: старые снимаются.
-  await alarm.scheduleFajrDays(days, { title: 'Fajr', body: 'Wake', stop: 'Stop' });
-  assert.equal(kit.size, 8);
+  await alarm.scheduleFajrDays(days, labels);
+  assert.equal(kit.size, 20);
 });
 test('the letter name is voiced in the interface language; other recordings are shared', () => {
   const course = loader()('src/constants/alphabetCourse.js');
@@ -1367,10 +1412,11 @@ test('the Fajr alarm window starts on the evening before, and waking before midn
       { date: '2030-05-07', timings: { Fajr: '01:45', Sunrise: '03:45' } },
     ];
     clock(2030, 5, 4, 22, 0);
-    assert.equal(await alarm.scheduleFajrDays(days, { title: 'Fajr', body: 'Wake' }), 12);
-    // Окно строки 5 мая открывается вечером 4-го, и цепочка звонков идёт от 23:54.
+    assert.equal(await alarm.scheduleFajrDays(days, { title: 'Fajr', body: 'Wake' }), 15);
+    // Окно строки 5 мая открывается вечером 4-го, и цепочка звонков идёт от 23:54;
+    // последний звонок — за 15 минут до восхода 03:48.
     const first = scheduled.filter(n => n.content.data.day === '2030-05-05').map(n => stamp(n.trigger.date));
-    assert.deepEqual(first, ['2030-05-04 23:54', '2030-05-04 23:59', '2030-05-05 00:04', '2030-05-05 00:09']);
+    assert.deepEqual(first, ['2030-05-04 23:54', '2030-05-04 23:59', '2030-05-05 00:04', '2030-05-05 00:09', '2030-05-05 03:33']);
     assert.deepEqual(stored.fajrAlarmWindows.map(w => w.date), ['2030-05-05', '2030-05-06', '2030-05-07']);
     // До 23:54 баннера нет, с 23:55 он есть.
     assert.equal(await alarm.isInAlarmWindow(), false);
@@ -1379,13 +1425,13 @@ test('the Fajr alarm window starts on the evening before, and waking before midn
     // «Проснулся» до полуночи гасит звонки именно этого окна и не возвращается после неё.
     await alarm.markAwake();
     assert.equal(stored.fajrAwakeDate, '2030-05-05');
-    assert.equal(scheduled.length, 8);
+    assert.equal(scheduled.length, 10);
     assert.ok(scheduled.every(n => n.content.data.day !== '2030-05-05'));
     clock(2030, 5, 5, 0, 30);
     assert.equal(await alarm.isInAlarmWindow(), false);
     // Пересчёт расписания не ставит отмеченное окно заново.
     clock(2030, 5, 4, 23, 56);
-    assert.equal(await alarm.scheduleFajrDays(days, { title: 'Fajr', body: 'Wake' }), 8);
+    assert.equal(await alarm.scheduleFajrDays(days, { title: 'Fajr', body: 'Wake' }), 10);
     // Обычное утреннее окно по-прежнему гасится отметкой в своё время.
     clock(2030, 5, 6, 2, 0);
     assert.equal(await alarm.isInAlarmWindow(), true);
