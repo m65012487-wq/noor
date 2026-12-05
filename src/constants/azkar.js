@@ -1,0 +1,35 @@
+const shared = [
+  {
+    key: 'bismillah', repetitions: 3, source: 'Abu Dawud 5088', url: 'https://sunnah.com/abudawud:5088',
+    arabic: 'بِسْمِ اللَّهِ الَّذِي لَا يَضُرُّ مَعَ اسْمِهِ شَيْءٌ فِي الْأَرْضِ وَلَا فِي السَّمَاءِ وَهُوَ السَّمِيعُ الْعَلِيمُ',
+    ru: 'С именем Аллаха, с именем Которого ничто не причинит вреда ни на земле, ни на небе. Он — Слышащий, Знающий.',
+    en: 'In Allah’s name, with whose name nothing on earth or in the sky can harm. He is the All-Hearing, the All-Knowing.',
+  },
+  {
+    key: 'subhanallah', repetitions: 100, source: 'Muslim 2692', url: 'https://sunnah.com/muslim:2692',
+    arabic: 'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ',
+    ru: 'Пречист Аллах, и хвала Ему.',
+    en: 'Glory and praise be to Allah.',
+  },
+];
+
+const timesOfDay = {
+  morning: {
+    arabic: 'اللَّهُمَّ بِكَ أَصْبَحْنَا وَبِكَ أَمْسَيْنَا وَبِكَ نَحْيَا وَبِكَ نَمُوتُ وَإِلَيْكَ الْمَصِيرُ',
+    ru: 'О Аллах, по Твоей воле мы встречаем утро и вечер, живём и умираем. К Тебе — возвращение.',
+    en: 'O Allah, by Your will we reach morning and evening, we live and die. To You is the return.',
+  },
+  evening: {
+    arabic: 'اللَّهُمَّ بِكَ أَمْسَيْنَا وَبِكَ أَصْبَحْنَا وَبِكَ نَحْيَا وَبِكَ نَمُوتُ وَإِلَيْكَ النُّشُورُ',
+    ru: 'О Аллах, по Твоей воле мы встречаем вечер и утро, живём и умираем. К Тебе — воскресение.',
+    en: 'O Allah, by Your will we reach evening and morning, we live and die. To You is the resurrection.',
+  },
+};
+
+export function azkarFor(period) {
+  return [
+    { key: 'time-of-day', repetitions: 1, source: 'At-Tirmidhi 3391', url: 'https://sunnah.com/tirmidhi:3391',
+      ...timesOfDay[period] },
+    ...shared,
+  ];
+}

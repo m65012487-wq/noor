@@ -1,5 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { loadJSON, saveJSON } from './helpers';
+import { useLang } from '../i18n/LanguageContext';
+import { syncEveningAzkar } from './azkarReminder';
 import { publishStreak } from './widgetBridge';
 
 const AppSettingsContext = createContext(null);
@@ -14,6 +16,7 @@ function defaultReminders() {
 }
 
 export function AppSettingsProvider({ children }) {
+  const { t } = useLang();
   const [adhanSound, setAdhanSound] = useState('alafasy');
   const [notifSound, setNotifSound] = useState('chime');
   const [adhanNotifSound, setAdhanNotifSound] = useState('bell');
@@ -21,6 +24,8 @@ export function AppSettingsProvider({ children }) {
   // Пятница: праздничный вид включён сразу, напоминание о суре аль-Кахф — по желанию.
   const [festiveFriday, setFestiveFriday] = useState(true);
   const [kahfReminder, setKahfReminder] = useState(false);
+  const [azkarReminder, setAzkarReminder] = useState(false);
+  const [azkarReminderReady, setAzkarReminderReady] = useState(null);
   const [reminders, setReminders] = useState(defaultReminders());
   const [dailyGoal, setDailyGoal] = useState(5);
   const [calcMethod, setCalcMethod] = useState('mwl');
@@ -43,6 +48,7 @@ export function AppSettingsProvider({ children }) {
       setHijriOffset(await loadJSON('hijriOffset', -1));
       setFestiveFriday(await loadJSON('festiveFriday', true) !== false);
       setKahfReminder(await loadJSON('kahfReminder', false) === true);
+      setAzkarReminder(await loadJSON('azkarReminder', false) === true);
       setDailyGoal(await loadJSON('dailyGoal', 5));
       setCalcMethod(await loadJSON('calcMethod', 'mwl'));
       setApiSource(await loadJSON('apiSource', 'auto'));
@@ -54,6 +60,22 @@ export function AppSettingsProvider({ children }) {
     })();
   }, []);
 
+  const azkarTitle = t('azkar_notif_title');
+  const azkarBody = t('azkar_notif_body');
+  useEffect(() => {
+    if (!ready) return undefined;
+    let active = true;
+    syncEveningAzkar(azkarReminder, { title: azkarTitle, body: azkarBody }).then(ok => {
+      if (active) setAzkarReminderReady(ok);
+    });
+    return () => { active = false; };
+  }, [ready, azkarReminder, azkarTitle, azkarBody]);
+
+  const toggleAzkarReminder = async enabled => {
+    setAzkarReminderReady(null);
+    setAzkarReminder(enabled);
+    await saveJSON('azkarReminder', enabled);
+  };
   const chooseAdhan = async (id) => { setAdhanSound(id); await saveJSON('adhanSound', id); };
   const chooseNotifSound = async (id) => { setNotifSound(id); await saveJSON('notifSound', id); };
   const chooseAdhanNotifSound = async (id) => { setAdhanNotifSound(id); await saveJSON('adhanNotifSound', id); };
@@ -95,6 +117,7 @@ export function AppSettingsProvider({ children }) {
         adhanNotifSound, chooseAdhanNotifSound,
         hijriOffset, chooseHijriOffset,
         festiveFriday, toggleFestiveFriday, kahfReminder, toggleKahfReminder,
+        azkarReminder, toggleAzkarReminder, azkarReminderReady,
         reminders, setReminder, dailyGoal, chooseGoal,
         calcMethod, chooseCalcMethod, apiSource, chooseApiSource,
         timeSourceId, chooseTimeSource, asrSchool, chooseAsrSchool,

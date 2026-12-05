@@ -34,6 +34,7 @@ export const PATTERNS = [
   { id: 'waves',    label_en: 'Waves', label_tr: 'Dalgalar', label_id: 'Gelombang', label_fr: 'Vagues', label_de: 'Wellen', label_es: 'Olas',    label_ru: 'Волны',    kind: 'live' },
   { id: 'orbits',   label_en: 'Orbits', label_tr: 'Yörüngeler', label_id: 'Orbit', label_fr: 'Orbites', label_de: 'Umlaufbahnen', label_es: 'Órbitas',   label_ru: 'Орбиты',   kind: 'live' },
   { id: 'dust',     label_en: 'Dust', label_tr: 'Toz zerreleri', label_id: 'Debu', label_fr: 'Poussière', label_de: 'Staub', label_es: 'Polvo',     label_ru: 'Пылинки',  kind: 'live' },
+  { id: 'snow', label_en: 'Snowfall', label_tr: 'Kar yağışı', label_id: 'Salju', label_fr: 'Chute de neige', label_de: 'Schneefall', label_es: 'Nevada', label_ru: 'Снегопад', kind: 'live' },
 ];
 
 // Убранные живые темы переходят на ближайшие по духу, а не на тему по умолчанию.

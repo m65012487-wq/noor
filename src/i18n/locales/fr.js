@@ -6,6 +6,13 @@ export default {
   tab_qibla: 'Qibla',
   tab_learn: 'Apprendre',
   tab_read: 'Lire',
+  tab_azkar: "Invocations",
+  azkar_morning: "Matin",
+  azkar_evening: "Soir",
+  azkar_reminder: "Rappel du soir · {time}",
+  azkar_notif_title: "Invocations du soir",
+  azkar_notif_body: "Ouvrez Noor pour les invocations du soir.",
+  azkar_reminder_unavailable: "Vérifiez les autorisations de notification du téléphone.",
   tab_streak: 'Série',
   // quran
   tab_quran: 'Coran',

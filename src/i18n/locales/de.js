@@ -6,6 +6,13 @@ export default {
   tab_qibla: 'Qibla',
   tab_learn: 'Lernen',
   tab_read: 'Lesen',
+  tab_azkar: "Gedenken",
+  azkar_morning: "Morgens",
+  azkar_evening: "Abends",
+  azkar_reminder: "Abenderinnerung · {time}",
+  azkar_notif_title: "Abendliches Gedenken",
+  azkar_notif_body: "Öffne Noor für das abendliche Gedenken.",
+  azkar_reminder_unavailable: "Prüfe die Benachrichtigungsrechte in den Telefoneinstellungen.",
   tab_streak: 'Serie',
   // quran
   tab_quran: 'Koran',

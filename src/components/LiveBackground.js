@@ -203,11 +203,53 @@ function Motes({ seed, count, tint, still, from = 0.25, to = 1 }) {
   return specs.map((m, i) => <Mote key={i} tint={tint} still={still} {...m} />);
 }
 
-export const LIVE_VARIANTS = ['waves', 'orbits', 'dust'];
+function Snowflake({ flake, width, height, still, accent }) {
+  const { x, size, phase, duration, sway, opacity } = flake;
+  const progress = useCycle(duration, phase, still);
+  return (
+    <Animated.View style={{
+      position: 'absolute', left: x * width, top: -size,
+      width: size, height: size, borderRadius: size / 2, backgroundColor: accent, opacity,
+      transform: [
+        { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [0, height + 2 * size] }) },
+        { translateX: progress.interpolate({ inputRange: [0, 0.4, 0.72, 1], outputRange: [0, sway, sway * 0.3, sway * 1.6] }) },
+      ],
+    }} />
+  );
+}
+
+function Snowfall({ scheme, still }) {
+  const [size, setSize] = React.useState(null);
+  const flakes = useMemo(() => {
+    const random = rng(119);
+    return Array.from({ length: 28 }, (_, index) => {
+      const near = index % 4 === 0;
+      return {
+        x: random(), phase: random(), size: near ? 3 + random() * 2.2 : 1 + random() * 2,
+        duration: (near ? 12500 : 20500) + random() * 14500,
+        sway: (random() - 0.5) * (near ? 80 : 54),
+        opacity: near ? 0.46 + random() * 0.15 : 0.20 + random() * 0.19,
+      };
+    });
+  }, []);
+  return (
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.snowClip]}
+      onLayout={({ nativeEvent: { layout: { width, height } } }) => {
+        setSize(previous => previous?.width === width && previous?.height === height ? previous : { width, height });
+      }}>
+      {size && flakes.map((flake, index) => (
+        <Snowflake key={index} flake={flake} {...size} still={still} accent={scheme.accent} />
+      ))}
+    </View>
+  );
+}
+
+export const LIVE_VARIANTS = ['waves', 'orbits', 'dust', 'snow'];
 
 function LiveBackground({ variant, scheme, still = false }) {
   const tint = scheme.tint;
   const accent = scheme.accent;
+  if (variant === 'snow') return <Snowfall scheme={scheme} still={still} />;
   if (variant === 'orbits') {
     // Центр — ниже середины, под расписанием: кольцо отсчёта сверху не
     // спорит с кольцами фона.
@@ -249,5 +291,6 @@ function LiveBackground({ variant, scheme, still = false }) {
 export default memo(LiveBackground);
 
 const styles = StyleSheet.create({
+  snowClip: { overflow: 'hidden' },
   mote: { position: 'absolute', shadowOpacity: 0.9, shadowOffset: { width: 0, height: 0 } },
 });

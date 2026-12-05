@@ -20,6 +20,7 @@ import { localDateKey } from '../utils/calendarDate';
 import { updateSchedule } from '../utils/scheduleQueue';
 import { setPrayerDays, isFridayNow } from '../utils/prayerWindow';
 import { loadKahf, KAHF } from '../utils/fridayKahf';
+import MotionReveal from '../components/MotionReveal';
 import { syncKahfReminder } from '../utils/kahfReminder';
 import { getSurahList } from '../utils/quranApi';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
@@ -311,7 +312,7 @@ export default function PrayerTimesScreen() {
           </TouchableOpacity>
           <TouchableOpacity onPress={() => setCalendarOpen(true)} activeOpacity={0.8}
             style={styles.dateBlock}>
-            {festive && <Text style={styles.greeting}>جمعة مباركة</Text>}
+            <MotionReveal visible={festive}><Text style={styles.greeting}>جمعة مباركة</Text></MotionReveal>
             <Text style={styles.dateGreg}>{formatGregorian(today, lang)}</Text>
             <Text style={styles.dateHijri}>{formatHijri(today, hijriOffset, lang)}</Text>
           </TouchableOpacity>
@@ -424,7 +425,7 @@ export default function PrayerTimesScreen() {
 
               {/* Пятница: одна строка под расписанием — сура аль-Кахф. Учёт свой,
                   ежедневное чтение она не трогает. */}
-              {friday && (
+              <MotionReveal visible={friday}>
                 <TouchableOpacity activeOpacity={0.85} onPress={openKahf} accessibilityRole="button"
                   accessibilityLabel={kahf?.done ? t('kahf_done') : `${t('kahf_title')}. ${kahf?.ayah || 0} / ${KAHF.ayahs}`}>
                   <View style={styles.kahfRow}>
@@ -435,7 +436,7 @@ export default function PrayerTimesScreen() {
                     )}
                   </View>
                 </TouchableOpacity>
-              )}
+              </MotionReveal>
             </>
           )}
 

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, PanResponder, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Animated, PanResponder, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Text from '../components/AppText';
 import { ThemedBackground, useReduceMotion } from '../components/ScreenWrapper';
@@ -30,9 +30,6 @@ const clamp01 = v => Math.max(0, Math.min(1, v));
 // под транскрипцию в две строки и перевод в одну, поэтому две строки арабского
 // идут кеглем 25, а не полными 34.
 const ARABIC_BLOCK = 96;
-// Длинный азкар — до четырёх строк кеглем от ARABIC.sm до 18: арабский
-// мельче, зато под ним помещается вся транскрипция.
-const ARABIC_BLOCK_LONG = 150;
 
 // Pill label for the current mode — 'sequence'/'free' aren't in DHIKR, and a
 // custom dhikr's label is its own text, so this can't just look the id up
@@ -111,7 +108,8 @@ export default function TasbihScreen({ onClose }) {
   // У длинных азкаров ru/en — короткое имя для списков, full_* — вся транскрипция.
   const phrase = item[`full_${lang}`] || pick(item, lang);
   const translation = localized(item, 'translation', lang);
-  const [arabicLines, setArabicLines] = useState(1);
+  const { height } = useWindowDimensions();
+  const wordsHeight = Math.round(Math.min(174, Math.max(100, height * 0.22)));
   const onTap = (e) => {
     const event = tap();
     // Лёгкое касание — на каждый счёт, но не вместе с кругом: поверх серии
@@ -220,15 +218,16 @@ export default function TasbihScreen({ onClose }) {
 
         {!state ? <ActivityIndicator style={{ flex: 1 }} color={accent} /> : (
           <>
-            <Animated.View style={[styles.words, longText && styles.wordsLong, { opacity: textFade }]}>
-              {/* Длинный зикр не ужимается в одну строку до точек: кегль не
-                  меньше 24, дальше — перенос на вторую строку (ArabicFitText). */}
-              {!!item.arabic && <ArabicFitText style={styles.arabic} accessibilityLanguage="ar"
-                base={longText ? ARABIC.sm : ARABIC.lg} min={longText ? 18 : 22} maxLines={longText ? 4 : 2} maxHeight={longText ? ARABIC_BLOCK_LONG : ARABIC_BLOCK}
-                onLines={setArabicLines}>{item.arabic}</ArabicFitText>}
-              <Text style={[styles.phrase, longText && styles.phraseLong]} numberOfLines={longText ? undefined : 2}>{phrase}</Text>
-              {/* Арабский в две строки — перевод в одну: полоса слов не растёт. */}
-              {!!translation && <Text style={styles.translation} numberOfLines={longText ? 3 : item.arabic && arabicLines > 1 ? 1 : 2}>{translation}</Text>}
+            <Animated.View style={[styles.words, { height: wordsHeight, opacity: textFade }]}>
+              <ScrollView key={item.id} style={styles.wordsScroll} contentContainerStyle={styles.wordsContent}
+                persistentScrollbar={longText}>
+              {!!item.arabic && (longText
+                ? <Text style={[styles.arabic, ARABIC.sm]} accessibilityLanguage="ar">{item.arabic}</Text>
+                : <ArabicFitText style={styles.arabic} accessibilityLanguage="ar"
+                  base={ARABIC.lg} min={22} maxLines={2} maxHeight={ARABIC_BLOCK}>{item.arabic}</ArabicFitText>)}
+              <Text style={[styles.phrase, longText && styles.phraseLong]}>{phrase}</Text>
+              {!!translation && <Text style={styles.translation}>{translation}</Text>}
+              </ScrollView>
             </Animated.View>
 
             <Animated.View style={[styles.counter, { transform: [{ scale: reduceMotion ? 1 : flashScale }] }]}>
@@ -254,7 +253,7 @@ export default function TasbihScreen({ onClose }) {
               </View>
             </Animated.View>
 
-            <Pressable onPress={onTap} style={[styles.treeArea, longText && styles.treeAreaLong]} onLayout={onTreeLayout}
+            <Pressable onPress={onTap} style={styles.treeArea} onLayout={onTreeLayout}
               accessibilityRole="button"
               accessibilityLabel={`${t('tasbih_name')}. ${phrase}. ${state.currentDhikrCount}${item.target != null ? ` ${t('tasbih_of')} ${item.target}` : ''}`}
               accessibilityHint={t('tasbih_tap_hint')}>
@@ -312,12 +311,9 @@ const styles = StyleSheet.create({
 
   // Высота с запасом на арабский в две строки (ARABIC_BLOCK) над транскрипцией в
   // две строки и переводом в одну.
-  words: { alignItems: 'center', justifyContent: 'center', height: 166, overflow: 'hidden' },
-  // Длинный азкар: карточка во всю ширину и выше, дерево под ней сжимается.
-  wordsLong: { height: undefined, maxHeight: 310, marginTop: SPACING.sm, paddingVertical: SPACING.md, paddingHorizontal: SPACING.sm,
-    borderRadius: RADIUS.lg, backgroundColor: COLORS.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: COLORS.glassBorderSoft },
-  // При длинном азкаре дереву хватает и малого места: его касаются один раз.
-  treeAreaLong: { minHeight: 96 },
+  words: { overflow: 'hidden', flexShrink: 0 },
+  wordsScroll: { flex: 1 },
+  wordsContent: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: SPACING.xs, paddingVertical: SPACING.xs },
   slotWrap: { alignItems: 'center', marginTop: SPACING.xs },
   slot: { minHeight: 34, paddingHorizontal: SPACING.md, borderRadius: RADIUS.pill, borderWidth: 1, justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.05)' },
   slotText: { ...LEGIBLE, ...TYPE.caption, fontSize: 13, fontWeight: '600' },
@@ -340,7 +336,7 @@ const styles = StyleSheet.create({
   dots: { flexDirection: 'row', gap: 6, height: 6, alignItems: 'center' },
   dot: { width: 5, height: 5, borderRadius: 3 },
 
-  treeArea: { flex: 1, width: '100%', alignSelf: 'center', minHeight: 180 },
+  treeArea: { flex: 1, width: '100%', alignSelf: 'center', minHeight: 0 },
 
   footer: { alignItems: 'center', height: 68, justifyContent: 'center' },
   hint: { ...LEGIBLE, ...TYPE.callout, color: COLORS.textMuted, textAlign: 'center' },

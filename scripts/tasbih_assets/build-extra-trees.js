@@ -82,13 +82,28 @@ async function buildStage(source, row, stage) {
   const newHeight = Math.round(cropHeight * scale);
   const left = Math.round(canvas.rootX - rootOffset * scale);
   const top = canvas.groundY - newHeight;
-  const silhouette = await sharp(pixelsWithAlpha, { raw: { width, height, channels: 4 } })
-    .extract({ left: minX, top: minY, width: cropWidth, height: cropHeight })
-    .resize(newWidth, newHeight, { fit: 'fill' }).png().toBuffer();
+  const sourceMask = Buffer.alloc(cropWidth * cropHeight);
+  for (let y = 0; y < cropHeight; y += 1) {
+    for (let x = 0; x < cropWidth; x += 1) {
+      sourceMask[y * cropWidth + x] = pixelsWithAlpha[((minY + y) * width + minX + x) * 4 + 3];
+    }
+  }
+  // Recover the edge contrast of the ink drawing after enlarging its cell.
+  // Sharpen the coverage mask so the artwork still accepts any theme tint.
+  const mask = await sharp(sourceMask, { raw: { width: cropWidth, height: cropHeight, channels: 1 } })
+    .resize(newWidth, newHeight, { fit: 'fill' }).greyscale().raw().toBuffer();
+  const blurred = await sharp(mask, { raw: { width: newWidth, height: newHeight, channels: 1 } })
+    .blur(1.05).greyscale().raw().toBuffer();
+  const rgba = Buffer.alloc(mask.length * 4, 255);
+  for (let i = 0; i < mask.length; i += 1) {
+    const sharpened = mask[i] + (mask[i] - blurred[i]) * 1.1;
+    rgba[i * 4 + 3] = Math.round(Math.max(0, Math.min(255, (sharpened - 17) * 1.22)));
+  }
+  const silhouette = await sharp(rgba, { raw: { width: newWidth, height: newHeight, channels: 4 } }).png().toBuffer();
   const file = `${row.species}_${stage}.png`;
   await sharp({ create: { width: canvas.width, height: canvas.height, channels: 4, background: '#00000000' } })
     .composite([{ input: silhouette, left, top }])
-    .png({ palette: true, colours: 128, dither: 0, compressionLevel: 9 })
+    .png({ compressionLevel: 9 })
     .toFile(path.join(output, file));
   return { file, bounds: { x: left / density, y: top / density, width: newWidth / density, height: newHeight / density } };
 }

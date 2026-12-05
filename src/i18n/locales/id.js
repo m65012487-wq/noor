@@ -6,6 +6,13 @@ export default {
   tab_qibla: 'Kiblat',
   tab_learn: 'Belajar',
   tab_read: 'Baca',
+  tab_azkar: "Zikir",
+  azkar_morning: "Pagi",
+  azkar_evening: "Petang",
+  azkar_reminder: "Pengingat petang · {time}",
+  azkar_notif_title: "Zikir petang",
+  azkar_notif_body: "Buka Noor untuk membaca zikir petang.",
+  azkar_reminder_unavailable: "Periksa izin notifikasi di pengaturan ponsel.",
   tab_streak: 'Beruntun',
   // quran
   tab_quran: 'Al-Qur\'an',

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { View, ActivityIndicator } from 'react-native';
 import { NavigationContainer, createNavigationContainerRef } from '@react-navigation/native';
+import { EVENING_AZKAR_TAG } from './src/utils/azkarReminder';
 import { KAHF_TAG } from './src/utils/kahfReminder';
 import { KAHF, loadKahf } from './src/utils/fridayKahf';
 import { getSurahList } from './src/utils/quranApi';
@@ -12,6 +13,7 @@ import PrayerTimesScreen from './src/screens/PrayerTimesScreen';
 import QiblaScreen from './src/screens/QiblaScreen';
 import QuranStack from './src/navigation/QuranStack';
 import ReadingScreen from './src/screens/ReadingScreen';
+import AzkarScreen from './src/screens/AzkarScreen';
 import { COLORS } from './src/constants/theme';
 import { LanguageProvider, useLang } from './src/i18n/LanguageContext';
 import { LocationProvider } from './src/utils/LocationContext';
@@ -27,8 +29,20 @@ const Tab = createBottomTabNavigator();
 // (учёт отдельно от ежедневного чтения). Работает и при холодном старте:
 // последнее нажатое уведомление забирается, когда навигация готова.
 const navigationRef = createNavigationContainerRef();
-async function openKahfFromNotification(response) {
-  if (response?.notification?.request?.content?.data?.tag !== KAHF_TAG || !navigationRef.isReady()) return;
+let lastOpenedNotification = null;
+async function openNotification(response) {
+  const notification = response?.notification;
+  const request = notification?.request;
+  const tag = request?.content?.data?.tag;
+  if ((tag !== KAHF_TAG && tag !== EVENING_AZKAR_TAG) || !navigationRef.isReady()) return;
+  const key = `${request.identifier}:${notification.date}`;
+  if (lastOpenedNotification === key) return;
+  lastOpenedNotification = key;
+  await Notifications.clearLastNotificationResponseAsync().catch(() => {});
+  if (tag === EVENING_AZKAR_TAG) {
+    navigationRef.navigate('Azkar', { period: 'evening', notificationKey: key });
+    return;
+  }
   let surah = KAHF;
   try { surah = (await getSurahList()).find(x => x.number === KAHF.number) || KAHF; } catch {}
   const progress = await loadKahf();
@@ -36,9 +50,8 @@ async function openKahfFromNotification(response) {
     params: { surah, friday: true, jumpToAyah: !progress.done ? progress.ayah || undefined : undefined } });
 }
 async function openFromLastNotification() {
-  try { await openKahfFromNotification(await Notifications.getLastNotificationResponseAsync()); } catch {}
+  try { await openNotification(await Notifications.getLastNotificationResponseAsync()); } catch {}
 }
-Notifications.addNotificationResponseReceivedListener(response => { openKahfFromNotification(response); });
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -60,12 +73,20 @@ function Tabs() {
       <Tab.Screen name="Qibla" component={QiblaScreen} options={{ tabBarLabel: t('tab_qibla') }} />
       <Tab.Screen name="Quran" component={QuranStack} options={{ tabBarLabel: t('tab_quran') }} />
       <Tab.Screen name="Read" component={ReadingScreen} options={{ tabBarLabel: t('tab_read') }} />
+      <Tab.Screen name="Azkar" component={AzkarScreen} options={{ tabBarLabel: t('tab_azkar') }} />
     </Tab.Navigator>
   );
 }
 
 export default function App() {
   const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    const subscription = Notifications.addNotificationResponseReceivedListener(response => {
+      openNotification(response).catch(() => {});
+    });
+    return () => subscription.remove();
+  }, []);
 
   useEffect(() => {
     (async () => {

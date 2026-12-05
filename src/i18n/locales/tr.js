@@ -6,6 +6,13 @@ export default {
   tab_qibla: 'Kıble',
   tab_learn: 'Öğren',
   tab_read: 'Oku',
+  tab_azkar: "Zikirler",
+  azkar_morning: "Sabah",
+  azkar_evening: "Akşam",
+  azkar_reminder: "Akşam hatırlatması · {time}",
+  azkar_notif_title: "Akşam zikirleri",
+  azkar_notif_body: "Akşam zikirleri için Noor’u açın.",
+  azkar_reminder_unavailable: "Telefon ayarlarında bildirim iznini kontrol edin.",
   tab_streak: 'Seri',
   // quran
   tab_quran: 'Kur\'an',

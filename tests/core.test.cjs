@@ -32,6 +32,30 @@ function loader(overrides = {}) {
   }
   return load;
 }
+test('the evening azkar reminder is tagged for navigation and cancels on a rapid switch-off', async () => {
+  const calls = [];
+  const notifications = {
+    SchedulableTriggerInputTypes: { DAILY: 'daily' },
+    scheduleNotificationAsync: async request => { calls.push(request); },
+    cancelScheduledNotificationAsync: async id => { calls.push(id); },
+  };
+  const loadAzkar = loader({
+    'expo-notifications': notifications, './prayerNotifications': { ensurePermission: async () => true },
+  });
+  const { EVENING_AZKAR_TAG, syncEveningAzkar } = loadAzkar('src/utils/azkarReminder.js');
+  const copy = { title: 'Evening', body: 'Open Noor' };
+  const first = syncEveningAzkar(true, copy);
+  const second = syncEveningAzkar(false, copy);
+  assert.deepEqual(await Promise.all([first, second]), [true, true]);
+  assert.equal(calls[0].identifier, EVENING_AZKAR_TAG);
+  assert.deepEqual(calls[0].trigger, { type: 'daily', hour: 19, minute: 0 });
+  assert.equal(calls[0].content.data.tag, EVENING_AZKAR_TAG);
+  assert.equal(calls[1], EVENING_AZKAR_TAG);
+  const { azkarFor } = loadAzkar('src/constants/azkar.js');
+  assert.notEqual(azkarFor('morning')[0].arabic, azkarFor('evening')[0].arabic);
+  assert.deepEqual(azkarFor('evening').map(entry => entry.repetitions), [1, 3, 100]);
+});
+
 const load = loader();
 const model = load('src/tasbih/model.js');
 const dates = load('src/utils/calendarDate.js');

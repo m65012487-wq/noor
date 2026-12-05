@@ -7,6 +7,7 @@ import ScreenWrapper from '../components/ScreenWrapper';
 import GlassView from '../components/GlassView';
 import QuranSettingsSheet from '../components/QuranSettingsSheet';
 import DraggableSheet from '../components/DraggableSheet';
+import MotionReveal from '../components/MotionReveal';
 import useTasbih from '../tasbih/useTasbih';
 import { isFruiting, SPECIES } from '../tasbih/model';
 import { TreeSilhouette } from '../tasbih/TreeView';
@@ -67,15 +68,16 @@ export default function ReadingScreen() {
   const chosenTree = matureTrees.find(tree => tree.id === chosenTreeId);
   const treeName = tree => pick(SPECIES.find(species => species.id === tree.species), lang);
   // Короткая строка о том, что сделала бронь: потратилась или выдана новая.
-  const [freezeNote, setFreezeNote] = useState(null);
+  const [freezeNote, setFreezeNote] = useState({ text: '', visible: false });
+  const hideFreezeNote = () => setFreezeNote(note => ({ ...note, visible: false }));
   const countingRef = useRef(false);
   const pagingRef = useRef(false);
   const declinedTreeFor = useRef(null);
   const finalAyahDay = useRef(null);
   // Заметка гаснет сама: висящая до следующего касания она двигала карточку аята.
   useEffect(() => {
-    if (!freezeNote) return undefined;
-    const timer = setTimeout(() => setFreezeNote(null), 5000);
+    if (!freezeNote.visible) return undefined;
+    const timer = setTimeout(() => setFreezeNote(note => ({ ...note, visible: false })), 5000);
     return () => clearTimeout(timer);
   }, [freezeNote]);
   const [readToday, setReadToday] = useState(0);
@@ -167,7 +169,7 @@ export default function ReadingScreen() {
       setOfferFor(null);
       setStreak(reading.streak);
       setFreezes(0);
-      setFreezeNote(t('tree_protect_done'));
+      setFreezeNote({ text: t('tree_protect_done'), visible: true });
       hapticSuccess();
       closeTreePicker();
       publishStreak();
@@ -218,7 +220,7 @@ export default function ReadingScreen() {
       setFreezes(result.freezes);
       // Потратилась и выдалась в один день — показываем обе строки.
       const notes = [result.used && t('freeze_used'), result.earned && t('freeze_earned')].filter(Boolean);
-      if (notes.length) setFreezeNote(notes.join(' · '));
+      if (notes.length) setFreezeNote({ text: notes.join(' · '), visible: true });
     }
     // Виджет ударного режима: прогресс за сегодня и счётчик дней.
     publishStreak();
@@ -315,11 +317,12 @@ export default function ReadingScreen() {
         </View>
       </GlassView>
 
-      {freezeNote && (
-        <Text style={styles.freezeNote} accessibilityLiveRegion="polite" onPress={() => setFreezeNote(null)}>
-          {freezeNote}
-        </Text>
-      )}
+      <MotionReveal visible={freezeNote.visible}>
+        <Pressable onPress={hideFreezeNote} style={styles.freezeBanner}>
+          <Icon name="shield" size={16} color={COLORS.emberSoft} />
+          <Text style={styles.freezeNote} accessibilityLiveRegion="polite">{freezeNote.text}</Text>
+        </Pressable>
+      </MotionReveal>
       <View style={styles.topRow}>
         <GlassView azure radius={RADIUS.md} style={[styles.statBox, goalDone && styles.statBoxGlow]}>
           <View style={styles.statInner}>
@@ -462,7 +465,9 @@ const styles = StyleSheet.create({
     borderWidth: 1, borderColor: 'transparent', borderRadius: RADIUS.md, backgroundColor: COLORS.surface },
   treePreview: { width: 52, height: 62 },
   treeCancel: { alignItems: 'center', justifyContent: 'center', minHeight: 44 },
-  freezeNote: { ...TYPE.caption, color: COLORS.emberSoft, textAlign: 'center', marginBottom: SPACING.xs },
+  freezeBanner: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm, padding: SPACING.sm,
+    marginBottom: SPACING.xs, borderRadius: RADIUS.md, backgroundColor: COLORS.surface },
+  freezeNote: { ...TYPE.caption, color: COLORS.emberSoft, flex: 1 },
   statBig: { ...TYPE.heading, color: COLORS.white, fontWeight: '800' },
   statLabel: { ...TYPE.caption, color: COLORS.textMuted },
 
