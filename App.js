@@ -13,7 +13,6 @@ import PrayerTimesScreen from './src/screens/PrayerTimesScreen';
 import QiblaScreen from './src/screens/QiblaScreen';
 import QuranStack from './src/navigation/QuranStack';
 import ReadingScreen from './src/screens/ReadingScreen';
-import AzkarScreen from './src/screens/AzkarScreen';
 import { COLORS } from './src/constants/theme';
 import { LanguageProvider, useLang } from './src/i18n/LanguageContext';
 import { LocationProvider } from './src/utils/LocationContext';
@@ -40,7 +39,7 @@ async function openNotification(response) {
   lastOpenedNotification = key;
   await Notifications.clearLastNotificationResponseAsync().catch(() => {});
   if (tag === EVENING_AZKAR_TAG) {
-    navigationRef.navigate('Azkar', { period: 'evening', notificationKey: key });
+    navigationRef.navigate('Prayer', { azkarNotificationKey: key });
     return;
   }
   let surah = KAHF;
@@ -73,7 +72,6 @@ function Tabs() {
       <Tab.Screen name="Qibla" component={QiblaScreen} options={{ tabBarLabel: t('tab_qibla') }} />
       <Tab.Screen name="Quran" component={QuranStack} options={{ tabBarLabel: t('tab_quran') }} />
       <Tab.Screen name="Read" component={ReadingScreen} options={{ tabBarLabel: t('tab_read') }} />
-      <Tab.Screen name="Azkar" component={AzkarScreen} options={{ tabBarLabel: t('tab_azkar') }} />
     </Tab.Navigator>
   );
 }

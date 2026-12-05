@@ -556,7 +556,7 @@ const Pal = memo(function Pal({ place, colors, character, hasGift, friday, activ
 // pressDelay — через сколько после раскрытия край расписания коснётся макушки;
 // pressMs — сколько он ещё идёт до конца, сплющивая ростка; releaseMs — за
 // сколько при закрытии край поднимается выше макушки. Считает экран.
-export default memo(function PixelPal({ squashed = false, pressDelay = 320, pressMs = 100, releaseMs = 110 }) {
+export default memo(function PixelPal({ squashed = false, pressDelay = 320, pressMs = 100, releaseMs = 110, azkarNotificationKey, onAzkarOpened }) {
   const { state, error } = useTasbih();
   const { t } = useLang();
   const reduceMotion = useReduceMotion();
@@ -625,6 +625,8 @@ export default memo(function PixelPal({ squashed = false, pressDelay = 320, pres
   // собственной анимации, а двигаем содержимое сами.
   const slide = useRef(new Animated.Value(width)).current;
   const [shown, setShown] = useState(false);
+  const [azkarRequest, setAzkarRequest] = useState(null);
+  const handledAzkar = useRef(null);
   const openGarden = useCallback(() => {
     slide.setValue(width);
     setShown(true);
@@ -635,8 +637,19 @@ export default memo(function PixelPal({ squashed = false, pressDelay = 320, pres
   const closeGarden = useCallback(() => {
     setOpen(false);
     Animated.timing(slide, { toValue: width, duration: reduceMotion ? 120 : 240,
-      easing: Easing.in(Easing.cubic), useNativeDriver: true }).start(() => setShown(false));
+      easing: Easing.in(Easing.cubic), useNativeDriver: true }).start(({ finished }) => { if (finished) setShown(false); });
   }, [slide, width, reduceMotion]);
+  useEffect(() => {
+    if (!focused || !azkarNotificationKey || handledAzkar.current === azkarNotificationKey) return;
+    handledAzkar.current = azkarNotificationKey;
+    setAzkarRequest(azkarNotificationKey);
+    if (!open) openGarden();
+    onAzkarOpened();
+  }, [focused, azkarNotificationKey, open, openGarden, onAzkarOpened]);
+  const openFromPal = useCallback(() => {
+    setAzkarRequest(null);
+    openGarden();
+  }, [openGarden]);
   const label = t('pixelpal_label');
   const hint = t('pixelpal_hint')
     + (hasGift ? t('pixelpal_hint_seeds') : '')
@@ -654,14 +667,14 @@ export default memo(function PixelPal({ squashed = false, pressDelay = 320, pres
             hasGift={hasGift} friday={friday}
             active={appActive && focused && !open} squashed={squashed} reduceMotion={reduceMotion}
             pressDelay={pressDelay} pressMs={pressMs} releaseMs={releaseMs}
-            label={label} hint={hint} onOpen={openGarden} />
+            label={label} hint={hint} onOpen={openFromPal} />
         </View>
       ) : null}
 
       <Modal visible={shown} transparent animationType="none" onRequestClose={closeGarden}>
         <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width, height }, insets }}>
           <Animated.View style={{ flex: 1, transform: [{ translateX: slide }] }}>
-            <TasbihScreen onClose={closeGarden} />
+            <TasbihScreen onClose={closeGarden} azkarRequest={azkarRequest} />
           </Animated.View>
         </SafeAreaProvider>
       </Modal>

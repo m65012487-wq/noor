@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View, ActivityIndicator, ScrollView, TouchableOpacity, AppState, LayoutAnimation, Platform, UIManager, Animated, useWindowDimensions } from 'react-native';
 import Text from '../components/AppText';
 import Icon from '../components/Icon';
@@ -46,10 +46,11 @@ if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental
   UIManager.setLayoutAnimationEnabledExperimental(true);
 }
 
-export default function PrayerTimesScreen() {
+export default function PrayerTimesScreen({ route }) {
   const { t, lang } = useLang();
   const navigation = useNavigation();
   const focused = useIsFocused();
+  const clearAzkarRequest = useCallback(() => navigation.setParams({ azkarNotificationKey: undefined }), [navigation]);
   const [kahf, setKahf] = useState(null);
   const swipe = useTabSwipe('Prayer');
   const { accent } = useAppearance();
@@ -458,7 +459,8 @@ export default function PrayerTimesScreen() {
           макушки, и он сплющивается и щурится, а когда спойлер закрыт —
           пружинкой возвращает форму. */}
       <PixelPal squashed={scheduleOpen} pressDelay={press.delay} pressMs={press.pressMs}
-        releaseMs={press.releaseMs} />
+        releaseMs={press.releaseMs} azkarNotificationKey={route.params?.azkarNotificationKey}
+        onAzkarOpened={clearAzkarRequest} />
     </View>
   );
 }

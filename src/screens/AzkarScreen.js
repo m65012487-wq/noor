@@ -1,10 +1,9 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Text from '../components/AppText';
 import GlassView from '../components/GlassView';
 import ScreenWrapper from '../components/ScreenWrapper';
-import { TAB_ISLAND } from '../components/GlassTabBar';
+import Icon from '../components/Icon';
 import { azkarFor } from '../constants/azkar';
 import { ARABIC, COLORS, FONTS, RADIUS, SPACING, TYPE } from '../constants/theme';
 import { useLang } from '../i18n/LanguageContext';
@@ -12,32 +11,25 @@ import { pick } from '../i18n/languages';
 import { useAppearance } from '../utils/AppearanceContext';
 import { useAppSettings } from '../utils/AppSettingsContext';
 import { EVENING_AZKAR_HOUR } from '../utils/azkarReminder';
-import { useTabSwipe } from '../utils/useTabSwipe';
 
 const PERIODS = ['morning', 'evening'];
 
-export default function AzkarScreen({ route }) {
+export default function AzkarScreen({ initialPeriod, onClose }) {
   const { t, lang } = useLang();
   const { accent } = useAppearance();
   const { azkarReminder, toggleAzkarReminder, azkarReminderReady } = useAppSettings();
-  const { bottom } = useSafeAreaInsets();
-  const swipe = useTabSwipe('Azkar');
-  const requested = route.params?.period;
-  const notificationKey = route.params?.notificationKey;
-  const [period, setPeriod] = useState(() => PERIODS.includes(requested) ? requested : new Date().getHours() < 12 ? 'morning' : 'evening');
+  const [period, setPeriod] = useState(() => initialPeriod ?? (new Date().getHours() < 12 ? 'morning' : 'evening'));
   const scroll = useRef(null);
-
-  useEffect(() => {
-    if (PERIODS.includes(requested)) {
-      setPeriod(requested);
-      scroll.current?.scrollTo({ y: 0, animated: false });
-    }
-  }, [requested, notificationKey]);
 
   const reminderLabel = t('azkar_reminder', { time: EVENING_AZKAR_HOUR + ':00' });
   return (
-    <ScreenWrapper plain swipeHandlers={swipe}>
-      <Text accessibilityRole="header" style={styles.title}>{t('tab_azkar')}</Text>
+    <ScreenWrapper plain edges={['top', 'bottom']}>
+      <View style={styles.header} onAccessibilityEscape={onClose}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('tasbih_name')} onPress={onClose} style={styles.back}>
+          <Icon name="back" size={20} color={accent} />
+        </Pressable>
+        <Text accessibilityRole="header" style={styles.title}>{t('azkar_title')}</Text>
+      </View>
       <View style={styles.segment}>
         {PERIODS.map(option => (
           <Pressable key={option} accessibilityRole="tab" accessibilityState={{ selected: option === period }}
@@ -52,7 +44,7 @@ export default function AzkarScreen({ route }) {
           </Pressable>
         ))}
       </View>
-      <ScrollView ref={scroll} contentContainerStyle={[styles.list, { paddingBottom: bottom + TAB_ISLAND.height + 24 }]}
+      <ScrollView ref={scroll} contentContainerStyle={styles.list}
         showsVerticalScrollIndicator={false}>
         {period === 'evening' && (
           <GlassView radius={RADIUS.md} style={styles.card}>
@@ -85,12 +77,14 @@ export default function AzkarScreen({ route }) {
 }
 
 const styles = StyleSheet.create({
-  title: { ...TYPE.title, color: COLORS.text, marginVertical: SPACING.md },
+  header: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm, marginVertical: SPACING.md },
+  back: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.surface },
+  title: { ...TYPE.title, color: COLORS.text, flex: 1 },
   segment: { flexDirection: 'row', gap: SPACING.sm, marginBottom: SPACING.md },
   segmentItem: { flex: 1, borderRadius: RADIUS.md, padding: SPACING.sm, minHeight: 44,
     justifyContent: 'center', borderWidth: 1, borderColor: 'transparent', backgroundColor: COLORS.surface },
   segmentText: { ...TYPE.callout, color: COLORS.textMuted, textAlign: 'center' },
-  list: { gap: SPACING.md },
+  list: { gap: SPACING.md, paddingBottom: SPACING.md },
   card: { padding: SPACING.md },
   arabic: { ...ARABIC.lg, fontFamily: FONTS.arabic, color: COLORS.text, textAlign: 'right', writingDirection: 'rtl' },
   meaning: { ...TYPE.callout, color: COLORS.textMuted, marginTop: SPACING.sm },

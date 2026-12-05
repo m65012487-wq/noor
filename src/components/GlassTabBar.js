@@ -9,7 +9,7 @@ import { useAppearance } from '../utils/AppearanceContext';
 import Icon from './Icon';
 import { LIQUID_GLASS } from './GlassView';
 
-const TABS = { Prayer: 'prayer', Qibla: 'qibla', Quran: 'quran', Read: 'read', Azkar: 'azkar' };
+const TABS = { Prayer: 'prayer', Qibla: 'qibla', Quran: 'quran', Read: 'read' };
 
 // Размеры острова. Экспортируются: листок-вход в тасбих на главном экране
 // ложится ровно на его верхний край.

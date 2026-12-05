@@ -19,6 +19,7 @@ import SeedDrop from './SeedDrop';
 import GardenSheet from './GardenSheet';
 import DhikrSheet from './DhikrSheet';
 import useTasbih from './useTasbih';
+import AzkarScreen from '../screens/AzkarScreen';
 import { GARDEN_SCENE } from './gardenScene';
 import { activeTree, AFTER_PRAYER, definition, isSequenceMode, SETS, DHIKR, growthRatio, sequenceSteps, SPECIES, stageName } from './model';
 import { afterPrayerNow, isFridayNow } from '../utils/prayerWindow';
@@ -49,7 +50,7 @@ function modeLabel(state, t, lang) {
 // внизу, — а всё, что осталось между ними, отдано дереву. Раньше каждый блок
 // занимал столько, сколько просил, и на разных телефонах дерево то упиралось
 // в счётчик, то висело в пустоте.
-export default function TasbihScreen({ onClose }) {
+export default function TasbihScreen({ onClose, azkarRequest }) {
   const { state, error, tap, select, retry, plant, setActive, ackDrop, addCustom, removeCustom, setCircleLimit, setSequence } = useTasbih();
   const { t, lang } = useLang();
   const appearance = useAppearance();
@@ -57,6 +58,14 @@ export default function TasbihScreen({ onClose }) {
   const reduceMotion = useReduceMotion();
   const [selector, setSelector] = useState(false);
   const [garden, setGarden] = useState(false);
+  const [azkar, setAzkar] = useState(azkarRequest);
+  useEffect(() => {
+    setAzkar(azkarRequest);
+    if (azkarRequest) {
+      setGarden(false);
+      setSelector(false);
+    }
+  }, [azkarRequest]);
   const [pulse, setPulse] = useState(0);
   // Эффекты поверх дерева: размер области, последнее нажатие (листья) и
   // последний завершённый круг (полив). Новый объект на каждое событие.
@@ -158,6 +167,10 @@ export default function TasbihScreen({ onClose }) {
     [treeSpeciesId, treeStage, treeSize]);
   const rootY = geo?.root.y;
   const breathStyle = useMemo(() => wateringBreath(watering, rootY), [watering, rootY]);
+
+  if (azkar) {
+    return <AzkarScreen key={azkar} initialPeriod={azkar === 'manual' ? undefined : 'evening'} onClose={() => setAzkar(null)} />;
+  }
 
   return (
     // Свой фон — сад, а не сцена обоев главного экрана: на пейзаже обоев
@@ -287,7 +300,8 @@ export default function TasbihScreen({ onClose }) {
       </View>
 
       <DhikrSheet visible={selector} onClose={() => setSelector(false)} state={state}
-        select={select} addCustom={addCustom} removeCustom={removeCustom} setCircleLimit={setCircleLimit} setSequence={setSequence} />
+        select={select} addCustom={addCustom} removeCustom={removeCustom} setCircleLimit={setCircleLimit} setSequence={setSequence}
+        onOpenAzkar={() => { setSelector(false); setAzkar('manual'); }} />
 
       <GardenSheet visible={garden} onClose={() => setGarden(false)} state={state} plant={plant} setActive={setActive} />
     </ThemedBackground>

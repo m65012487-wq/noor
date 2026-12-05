@@ -6,7 +6,7 @@ export default {
   tab_qibla: 'Kiblat',
   tab_learn: 'Belajar',
   tab_read: 'Baca',
-  tab_azkar: "Zikir",
+  azkar_title: "Zikir",
   azkar_morning: "Pagi",
   azkar_evening: "Petang",
   azkar_reminder: "Pengingat petang · {time}",

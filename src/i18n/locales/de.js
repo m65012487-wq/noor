@@ -6,7 +6,7 @@ export default {
   tab_qibla: 'Qibla',
   tab_learn: 'Lernen',
   tab_read: 'Lesen',
-  tab_azkar: "Gedenken",
+  azkar_title: "Gedenken",
   azkar_morning: "Morgens",
   azkar_evening: "Abends",
   azkar_reminder: "Abenderinnerung · {time}",

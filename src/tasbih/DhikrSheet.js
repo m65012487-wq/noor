@@ -25,7 +25,7 @@ import { isFridayNow } from '../utils/prayerWindow';
 // (the grab zone with the title stays fixed), so nothing gets cut off.
 // `keyboardAvoiding` lifts the whole sheet above the keyboard so the form's
 // fields stay visible.
-export default function DhikrSheet({ visible, onClose, state, select, addCustom, removeCustom, setCircleLimit, setSequence }) {
+export default function DhikrSheet({ visible, onClose, state, select, addCustom, removeCustom, setCircleLimit, setSequence, onOpenAzkar }) {
   const { t, lang } = useLang();
   const { accent } = useAppearance();
   const [adding, setAdding] = useState(false);
@@ -89,6 +89,15 @@ export default function DhikrSheet({ visible, onClose, state, select, addCustom,
     <DraggableSheet visible={visible} onClose={close} keyboardAvoiding scrollRef={scrollRef}
       title={editing ? t('dhikr_title_sequence') : t('dhikr_title')}>
       {editing ? <SequenceEditor state={state} setSequence={setSequence} onDone={() => setEditing(false)} onFocusRow={showRow} /> : <>
+      <Pressable accessibilityRole="button" onPress={() => { hapticLight(); onOpenAzkar(); }}
+        style={[styles.option, styles.azkarEntry]}>
+        <Icon name="azkar" size={20} color={accent} />
+        <View style={styles.optionBody}>
+          <Text style={styles.optionText}>{t('azkar_title')}</Text>
+          <Text style={styles.optionSub}>{t('azkar_morning')} · {t('azkar_evening')}</Text>
+        </View>
+        <Icon name="back" size={15} color={COLORS.textMuted} style={styles.forward} />
+      </Pressable>
       <View style={styles.tabs} accessibilityRole="tablist">
         {TABS.map(([id, label]) => (
           <Pressable key={id} accessibilityRole="tab" accessibilityState={{ selected: tab === id }}
@@ -168,6 +177,8 @@ export default function DhikrSheet({ visible, onClose, state, select, addCustom,
 }
 
 const styles = StyleSheet.create({
+  azkarEntry: { backgroundColor: COLORS.surface, borderRadius: RADIUS.md, marginBottom: SPACING.sm },
+  forward: { transform: [{ rotate: '180deg' }] },
   tabs: { flexDirection: 'row', backgroundColor: COLORS.surface, borderRadius: RADIUS.pill, padding: 3, marginBottom: SPACING.sm },
   tab: { flex: 1, minHeight: 36, alignItems: 'center', justifyContent: 'center', borderRadius: RADIUS.pill },
   tabActive: { backgroundColor: COLORS.surfaceActive },

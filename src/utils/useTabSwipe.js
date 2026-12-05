@@ -2,7 +2,7 @@ import { useRef } from 'react';
 import { PanResponder, Dimensions } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 
-const TAB_ORDER = ['Prayer', 'Qibla', 'Quran', 'Read', 'Azkar'];
+const TAB_ORDER = ['Prayer', 'Qibla', 'Quran', 'Read'];
 const { width: SCREEN_W } = Dimensions.get('window');
 const EDGE = 40; // px from each side that starts a tab swipe
 

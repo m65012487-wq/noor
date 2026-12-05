@@ -5,7 +5,7 @@ export default {
   tab_qibla: 'Alquibla',
   tab_learn: 'Aprender',
   tab_read: 'Leer',
-  tab_azkar: "Recuerdos",
+  azkar_title: "Recuerdos",
   azkar_morning: "Mañana",
   azkar_evening: "Noche",
   azkar_reminder: "Recordatorio nocturno · {time}",
