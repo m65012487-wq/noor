@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Linking, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Text from '../components/AppText';
 import GlassView from '../components/GlassView';
 import ScreenWrapper from '../components/ScreenWrapper';
@@ -9,19 +9,15 @@ import { ARABIC, COLORS, FONTS, RADIUS, SPACING, TYPE } from '../constants/theme
 import { useLang } from '../i18n/LanguageContext';
 import { pick } from '../i18n/languages';
 import { useAppearance } from '../utils/AppearanceContext';
-import { useAppSettings } from '../utils/AppSettingsContext';
-import { EVENING_AZKAR_HOUR } from '../utils/azkarReminder';
 
 const PERIODS = ['morning', 'evening'];
 
-export default function AzkarScreen({ initialPeriod, onClose }) {
+export default function AzkarScreen({ initialPeriod, onClose, onStart }) {
   const { t, lang } = useLang();
   const { accent } = useAppearance();
-  const { azkarReminder, toggleAzkarReminder, azkarReminderReady } = useAppSettings();
   const [period, setPeriod] = useState(() => initialPeriod ?? (new Date().getHours() < 12 ? 'morning' : 'evening'));
   const scroll = useRef(null);
 
-  const reminderLabel = t('azkar_reminder', { time: EVENING_AZKAR_HOUR + ':00' });
   return (
     <ScreenWrapper plain edges={['top', 'bottom']}>
       <View style={styles.header} onAccessibilityEscape={onClose}>
@@ -46,17 +42,10 @@ export default function AzkarScreen({ initialPeriod, onClose }) {
       </View>
       <ScrollView ref={scroll} contentContainerStyle={styles.list}
         showsVerticalScrollIndicator={false}>
-        {period === 'evening' && (
-          <GlassView radius={RADIUS.md} style={styles.card}>
-            <View style={styles.reminder}>
-              <Text style={styles.reminderLabel}>{reminderLabel}</Text>
-              <Switch accessibilityLabel={reminderLabel} value={azkarReminder}
-                trackColor={{ true: accent }} onValueChange={toggleAzkarReminder} />
-            </View>
-            {azkarReminder && azkarReminderReady === false && (
-              <Text accessibilityLiveRegion="polite" style={styles.meaning}>{t('azkar_reminder_unavailable')}</Text>
-            )}
-          </GlassView>
+        {onStart && (
+          <Pressable accessibilityRole="button" onPress={() => onStart(period)} style={[styles.segmentItem, { borderColor: accent }]}>
+            <Text style={[styles.segmentText, { color: accent }]}>{t('azkar_start')}</Text>
+          </Pressable>
         )}
         {azkarFor(period).map(entry => (
           <GlassView key={entry.key} radius={RADIUS.lg} style={styles.card}>
@@ -91,6 +80,4 @@ const styles = StyleSheet.create({
   metadata: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap' },
   repetitions: { ...TYPE.caption, color: COLORS.textMuted },
   source: { minHeight: 44, justifyContent: 'center' },
-  reminder: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md },
-  reminderLabel: { ...TYPE.callout, flex: 1, color: COLORS.text },
 });

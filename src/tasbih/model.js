@@ -1,3 +1,5 @@
+import { azkarFor } from '../constants/azkar';
+
 export const DHIKR = [
   { id: 'subhanallah', arabic: 'سُبْحَانَ اللَّهِ', ru: 'Субханаллах', en: 'SubhanAllah', tr: 'Sübhanallah', lang_id: 'Subhanallah', fr: 'SubhanAllah', de: 'SubhanAllah', es: 'SubhanAllah', translation_ru: 'Пречист Аллах', translation_en: 'Glory be to Allah', translation_tr: 'Allah her eksiklikten münezzehtir', translation_id: 'Mahasuci Allah', translation_fr: 'Gloire à Allah', translation_de: 'Preis sei Allah', translation_es: 'Gloria a Allah', target: 33 },
   { id: 'alhamdulillah', arabic: 'الْحَمْدُ لِلَّهِ', ru: 'Альхамдулиллях', en: 'Alhamdulillah', tr: 'Elhamdülillah', lang_id: 'Alhamdulillah', fr: 'Alhamdulillah', de: 'Alhamdulillah', es: 'Alhamdulillah', translation_ru: 'Хвала Аллаху', translation_en: 'Praise be to Allah', translation_tr: 'Hamd Allah’a mahsustur', translation_id: 'Segala puji bagi Allah', translation_fr: 'Louange à Allah', translation_de: 'Lob sei Allah', translation_es: 'Alabado sea Allah', target: 33 },
@@ -48,7 +50,28 @@ export const AZKAR_FRIDAY = [
 // Готовые наборы — отдельные режимы счёта. Выбор набора не трогает свою
 // последовательность человека: раньше «азкары одним нажатием» записывались
 // поверх неё, и собранное вручную пропадало.
+const dailyAzkarNames = {
+  morning: { ru: 'Утренние азкары', en: 'Morning remembrances', tr: 'Sabah zikirleri', lang_id: 'Zikir pagi', fr: 'Invocations du matin', de: 'Morgendliches Gedenken', es: 'Invocaciones de la mañana' },
+  evening: { ru: 'Вечерние азкары', en: 'Evening remembrances', tr: 'Akşam zikirleri', lang_id: 'Zikir petang', fr: 'Invocations du soir', de: 'Abendliches Gedenken', es: 'Invocaciones de la noche' },
+};
+const morningAzkar = azkarFor('morning');
+const eveningAzkar = azkarFor('evening');
+const dailyAzkarDefinitions = {
+  azkar_morning_dua: morningAzkar[0],
+  azkar_evening_dua: eveningAzkar[0],
+  azkar_bismillah: morningAzkar[1],
+};
+const dailyAzkarSteps = period => {
+  const entries = period === 'morning' ? morningAzkar : eveningAzkar;
+  const ids = [`azkar_${period}_dua`, 'azkar_bismillah', 'subhanallahi_wa_bihamdihi'];
+  return entries.map((entry, index) => ({ id: ids[index], target: entry.repetitions }));
+};
+export const dailyAzkarSetId = period => `set:azkar_${period}`;
+
 export const SETS = [
+  ...Object.entries(dailyAzkarNames).map(([period, names]) => ({
+    id: dailyAzkarSetId(period), ...names, steps: dailyAzkarSteps(period),
+  })),
   { id: 'set:after_prayer', ru: 'После намаза', en: 'After prayer', tr: 'Namaz sonrası', lang_id: 'Setelah shalat', fr: 'Après la prière', de: 'Nach dem Gebet', es: 'Después de la oración', steps: AZKAR_AFTER_PRAYER },
   { id: 'set:friday', ru: 'Пятница', en: 'Friday', tr: 'Cuma', lang_id: 'Jumat', fr: 'Vendredi', de: 'Freitag', es: 'Viernes', steps: AZKAR_FRIDAY },
 ];
@@ -144,6 +167,11 @@ function dhikrDefinition(state, id, target) {
     if (!custom) return null;
     return { id, arabic: custom.arabic || '', ru: custom.text, en: custom.text, lang_id: custom.text,
       translation_ru: custom.translation || '', translation_en: custom.translation || '', target };
+  }
+  const azkar = Object.hasOwn(dailyAzkarDefinitions, id) ? dailyAzkarDefinitions[id] : null;
+  if (azkar) {
+    return { id, arabic: azkar.arabic, ru: azkar.shortRu, en: azkar.shortEn,
+      translation_ru: azkar.ru, translation_en: azkar.en, target };
   }
   const found = DHIKR.find(d => d.id === id);
   return found ? { ...found, target } : null;

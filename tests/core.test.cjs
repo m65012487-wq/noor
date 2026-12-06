@@ -32,28 +32,50 @@ function loader(overrides = {}) {
   }
   return load;
 }
-test('the evening azkar reminder is tagged for navigation and cancels on a rapid switch-off', async () => {
+test('upgrading removes the old fixed-time azkar notification', async () => {
   const calls = [];
-  const notifications = {
-    SchedulableTriggerInputTypes: { DAILY: 'daily' },
-    scheduleNotificationAsync: async request => { calls.push(request); },
-    cancelScheduledNotificationAsync: async id => { calls.push(id); },
-  };
-  const loadAzkar = loader({
-    'expo-notifications': notifications, './prayerNotifications': { ensurePermission: async () => true },
-  });
-  const { EVENING_AZKAR_TAG, syncEveningAzkar } = loadAzkar('src/utils/azkarReminder.js');
-  const copy = { title: 'Evening', body: 'Open Noor' };
-  const first = syncEveningAzkar(true, copy);
-  const second = syncEveningAzkar(false, copy);
-  assert.deepEqual(await Promise.all([first, second]), [true, true]);
-  assert.equal(calls[0].identifier, EVENING_AZKAR_TAG);
-  assert.deepEqual(calls[0].trigger, { type: 'daily', hour: 19, minute: 0 });
-  assert.equal(calls[0].content.data.tag, EVENING_AZKAR_TAG);
-  assert.equal(calls[1], EVENING_AZKAR_TAG);
-  const { azkarFor } = loadAzkar('src/constants/azkar.js');
+  const notifications = { cancelScheduledNotificationAsync: async id => { calls.push(id); } };
+  const loadAzkar = loader({ 'expo-notifications': notifications });
+  const { cancelLegacyAzkarReminder } = loadAzkar('src/utils/azkarReminder.js');
+  await cancelLegacyAzkarReminder();
+  assert.deepEqual(calls, ['evening-azkar']);
+});
+
+test('azkar prompts honor both prayer windows and stop at sunrise or Isha', () => {
+  const { azkarPeriodNow } = load('src/utils/prayerWindow.js');
+  const normal = [{ date: '2026-12-06', timings: { Fajr: '06:00', Sunrise: '07:25', Maghrib: '16:40', Isha: '18:15' } }];
+  const at = (hours, minutes, date = 6) => new Date(2026, 11, date, hours, minutes);
+  assert.equal(azkarPeriodNow(at(6, 11), normal), null);
+  assert.equal(azkarPeriodNow(at(6, 12), normal), 'morning');
+  assert.equal(azkarPeriodNow(at(7, 24), normal), 'morning');
+  assert.equal(azkarPeriodNow(at(7, 25), normal), null);
+  assert.equal(azkarPeriodNow(at(16, 57), normal), null);
+  assert.equal(azkarPeriodNow(at(16, 58), normal), 'evening');
+  assert.equal(azkarPeriodNow(at(18, 14), normal), 'evening');
+  assert.equal(azkarPeriodNow(at(18, 15), normal), null);
+  assert.equal(azkarPeriodNow(at(17, 15), []), null);
+  const overnight = [{ date: '2026-12-06', timings: { Fajr: '23:54', Sunrise: '04:50', Maghrib: '22:40', Isha: '00:20' } }];
+  assert.equal(azkarPeriodNow(at(0, 5), overnight), null);
+  assert.equal(azkarPeriodNow(at(0, 6), overnight), 'morning');
+  assert.equal(azkarPeriodNow(at(0, 19, 7), overnight), 'evening');
+  assert.equal(azkarPeriodNow(at(0, 20, 7), overnight), null);
+});
+
+test('both daily azkar sets count the right texts and targets in the garden', () => {
+  const { azkarFor } = load('src/constants/azkar.js');
+  for (const period of ['morning', 'evening']) {
+    const id = model.dailyAzkarSetId(period);
+    const state = model.selectDhikr(model.initialState(), id);
+    const steps = model.sequenceSteps(state);
+    assert.deepEqual(steps.map(step => step.target), [1, 3, 100]);
+    assert.deepEqual(steps.map(step => step.arabic), azkarFor(period).map(entry => entry.arabic));
+    const first = model.registerDhikr(state, day);
+    const second = model.advance(first);
+    assert.equal(first.totalDhikrCount, 1);
+    assert.equal(model.definition(second).target, 3);
+    assert.equal(model.restoreState(second).selectedDhikr, id);
+  }
   assert.notEqual(azkarFor('morning')[0].arabic, azkarFor('evening')[0].arabic);
-  assert.deepEqual(azkarFor('evening').map(entry => entry.repetitions), [1, 3, 100]);
 });
 
 const load = loader();
@@ -2197,6 +2219,36 @@ test('reminders rebuilt after midnight still keep the Isha written in yesterday 
   // Прошедшее по вчерашней строке (Фаджр, зухр…) не ставится.
   assert.ok(planned.every(n => n.trigger.date.getTime() > now));
 }));
+test('azkar notifications use the garden windows and share the iOS budget with prayer reminders', () => inZone('Europe/Moscow', async () => {
+  const planned = [], cancelled = [];
+  const scheduler = loader({ 'expo-notifications': {
+    getPermissionsAsync: async () => ({ granted: true }),
+    getAllScheduledNotificationsAsync: async () => [
+      { identifier: 'old-azkar', content: { data: { tag: 'daily-azkar' } } },
+      { identifier: 'old-prayer', content: { data: { tag: 'prayer-reminder' } } },
+      { identifier: 'alarm', content: { data: { tag: 'fajr-alarm' } } },
+    ],
+    cancelScheduledNotificationAsync: async id => { cancelled.push(id); },
+    scheduleNotificationAsync: async request => { planned.push(request); },
+    SchedulableTriggerInputTypes: { DATE: 'date' },
+  } })('src/utils/prayerNotifications.js');
+  const normal = { Fajr: '06:00', Sunrise: '07:25', Dhuhr: '12:00', Asr: '15:00', Maghrib: '16:40', Isha: '18:15' };
+  const dates = Array.from({ length: 7 }, (_, index) => ({ date: `2026-12-${String(index + 6).padStart(2, '0')}`, timings: normal }));
+  const reminders = Object.fromEntries(['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'].map(name => [name, { enabled: true, minutesBefore: 10 }]));
+  const now = new Date(2026, 11, 6, 5, 0).getTime();
+  await atFakeNow(now, () => scheduler.schedulePrayerReminders({
+    timesForDate: () => normal, reminders, label: p => p, body: () => '',
+    azkar: { days: dates, title: period => period, body: 'Read azkar' },
+  }));
+  const azkar = planned.filter(n => n.content.data.tag === 'daily-azkar');
+  assert.equal(azkar.length, 6);
+  assert.equal(planned.length, 48);
+  assert.deepEqual(cancelled, ['old-azkar', 'old-prayer']);
+  assert.deepEqual(azkar.slice(0, 2).map(n => [n.content.data.period, stamp(n.trigger.date)]), [
+    ['morning', '2026-12-06 06:12'], ['evening', '2026-12-06 16:58'],
+  ]);
+}));
+
 test('a crooked index from the server is cleaned or refused and never breaks the Auto source', () => inZone('Europe/Moscow', async () => {
   const good = () => fakeAuthority('xx-good', { country: 'TR', regions: ['xx-region'], places: [A1] });
   const variants = {

@@ -42,7 +42,7 @@ export default function QuranSettingsSheet({ visible, onClose, displayOnly = fal
   const { translationId, reciterId, chooseTranslation, chooseReciter,
     showArabic, showTranslit, showTranslation,
     toggleArabic, toggleTranslit, toggleTranslation,
-    wordByWord, toggleWordByWord } = useQuranPrefs();
+    wordByWord, toggleWordByWord, fontScale, changeFontScale } = useQuranPrefs();
   const { dailyGoal, chooseGoal } = useAppSettings();
   const GOALS = [1, 3, 5, 10, 20];
   const translations = TRANSLATIONS[lang] || TRANSLATIONS.en;
@@ -96,6 +96,22 @@ export default function QuranSettingsSheet({ visible, onClose, displayOnly = fal
   if (displayOnly) {
     return <DraggableSheet visible={visible} onClose={onClose} title={t('display')}>
       {textToggles}
+      <View style={styles.toggleRow}>
+        <Text style={styles.toggleLabel}>{t('font_size')}</Text>
+        <View style={styles.sizeControls}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${t('font_size')} −`}
+            disabled={fontScale <= 0.8} onPress={() => changeFontScale(-0.1)}
+            style={[styles.sizeButton, fontScale <= 0.8 && styles.sizeDisabled]}>
+            <Text style={styles.sizeSymbol}>−</Text>
+          </TouchableOpacity>
+          <Text style={styles.sizeValue}>{Math.round(fontScale * 100)}%</Text>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${t('font_size')} +`}
+            disabled={fontScale >= 1.6} onPress={() => changeFontScale(0.1)}
+            style={[styles.sizeButton, fontScale >= 1.6 && styles.sizeDisabled]}>
+            <Text style={styles.sizeSymbol}>+</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
     </DraggableSheet>;
   }
 
@@ -216,6 +232,12 @@ const styles = StyleSheet.create({
   check: { ...TYPE.subhead, color: COLORS.white, fontWeight: '900' },
   dlBtn: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: RADIUS.pill, backgroundColor: COLORS.surfaceStrong },
   dlText: { ...TYPE.caption, color: COLORS.accentSoft, fontWeight: '600' },
+  sizeControls: { flexDirection: 'row', alignItems: 'center', gap: SPACING.xs },
+  sizeButton: { backgroundColor: COLORS.surface, minWidth: 44, minHeight: 44, borderRadius: RADIUS.pill,
+    alignItems: 'center', justifyContent: 'center' },
+  sizeDisabled: { opacity: 0.45 },
+  sizeSymbol: { ...TYPE.subhead, color: COLORS.text },
+  sizeValue: { ...TYPE.caption, ...TYPE.mono, color: COLORS.textMuted, minWidth: 42, textAlign: 'center' },
   goalRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: SPACING.sm },
   goalChip: { width: 50, height: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.surface },
   goalChipActive: { backgroundColor: COLORS.accent },

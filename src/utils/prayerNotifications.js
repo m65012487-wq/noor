@@ -10,6 +10,8 @@
 import * as Notifications from 'expo-notifications';
 import { SchedulableTriggerInputTypes } from 'expo-notifications';
 import { prayerDayShift } from './calendarDate';
+import { azkarWindows } from './prayerWindow';
+import { AZKAR_TAG } from './azkarReminder';
 
 const TAG = 'prayer-reminder';
 // Восход тоже присылает уведомление: он завершает время утренней молитвы.
@@ -24,6 +26,9 @@ const EXTRA = ['Sunrise'];
 // в сутки, поэтому горизонт сокращён до четырёх дней. Двенадцать мест
 // оставлено будильнику на рассвет: иначе его цепочка вытеснялась молча.
 const MAX_SCHEDULED = 45;
+// 64 total, with 15 reserved for Fajr alarm notifications and one for Al-Kahf.
+const PRAYER_AND_AZKAR_LIMIT = 48;
+const MAX_AZKAR = 6;
 
 export async function ensurePermission() {
   const current = await Notifications.getPermissionsAsync();
@@ -34,12 +39,12 @@ export async function ensurePermission() {
 }
 
 // Снимаем только свои напоминания, не трогая будильник на рассвет.
-export async function cancelPrayerReminders() {
+export async function cancelPrayerReminders(includeAzkar = false) {
   try {
     const all = await Notifications.getAllScheduledNotificationsAsync();
     await Promise.all(
       all
-        .filter((n) => n.content?.data?.tag === TAG)
+        .filter((n) => n.content?.data?.tag === TAG || (includeAzkar && n.content?.data?.tag === AZKAR_TAG))
         .map((n) => Notifications.cancelScheduledNotificationAsync(n.identifier))
     );
   } catch {
@@ -73,9 +78,9 @@ function timeToDate(hhmm, day, shift = 0) {
  * @returns {Promise<number>} сколько уведомлений поставлено
  */
 export async function schedulePrayerReminders({
-  timesForDate, reminders, label, body, sound, atTimeSound, days = 7,
+  timesForDate, reminders, label, body, sound, atTimeSound, days = 7, azkar,
 }) {
-  await cancelPrayerReminders();
+  await cancelPrayerReminders(!!azkar);
 
   const enabled = PRAYERS.filter((p) => reminders?.[p]?.enabled);
   if (!enabled.length && !EXTRA.length) return 0;
@@ -122,8 +127,23 @@ export async function schedulePrayerReminders({
 
   planned.sort((a, b) => a.fireAt - b.fireAt);
 
+  const azkarReminders = azkar ? azkarWindows(azkar.days)
+    .filter(({ start }) => start.getTime() > now + 30000)
+    .sort((a, b) => a.start - b.start)
+    .slice(0, MAX_AZKAR) : [];
+  for (const { period, start } of azkarReminders) {
+    try {
+      await Notifications.scheduleNotificationAsync({
+        content: { title: azkar.title(period), body: azkar.body, sound: sound || true,
+          data: { tag: AZKAR_TAG, period } },
+        trigger: { type: SchedulableTriggerInputTypes.DATE, date: start },
+      });
+    } catch { /* Continue scheduling other reminders. */ }
+  }
+
   let scheduled = 0;
-  for (const item of planned.slice(0, MAX_SCHEDULED)) {
+  const prayerLimit = Math.min(MAX_SCHEDULED, PRAYER_AND_AZKAR_LIMIT - azkarReminders.length);
+  for (const item of planned.slice(0, prayerLimit)) {
     try {
       await Notifications.scheduleNotificationAsync({
         content: {

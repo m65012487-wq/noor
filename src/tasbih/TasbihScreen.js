@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Text from '../components/AppText';
 import { ThemedBackground, useReduceMotion } from '../components/ScreenWrapper';
 import GlassView from '../components/GlassView';
+import MotionReveal from '../components/MotionReveal';
 import ArabicFitText from '../components/ArabicFitText';
 import Icon from '../components/Icon';
 import { ARABIC, COLORS, FONTS, RADIUS, SPACING, TYPE } from '../constants/theme';
@@ -21,7 +22,7 @@ import DhikrSheet from './DhikrSheet';
 import useTasbih from './useTasbih';
 import AzkarScreen from '../screens/AzkarScreen';
 import { GARDEN_SCENE } from './gardenScene';
-import { activeTree, AFTER_PRAYER, definition, isSequenceMode, SETS, DHIKR, growthRatio, sequenceSteps, SPECIES, stageName } from './model';
+import { activeTree, AFTER_PRAYER, definition, isSequenceMode, SETS, DHIKR, growthRatio, sequenceSteps, SPECIES, stageName, dailyAzkarSetId } from './model';
 import { afterPrayerNow, isFridayNow } from '../utils/prayerWindow';
 import { capturesDismiss, finishesDismiss } from './dismissGesture';
 
@@ -50,7 +51,7 @@ function modeLabel(state, t, lang) {
 // внизу, — а всё, что осталось между ними, отдано дереву. Раньше каждый блок
 // занимал столько, сколько просил, и на разных телефонах дерево то упиралось
 // в счётчик, то висело в пустоте.
-export default function TasbihScreen({ onClose, azkarRequest }) {
+export default function TasbihScreen({ onClose, azkarRequest, azkarPeriod }) {
   const { state, error, tap, select, retry, plant, setActive, ackDrop, addCustom, removeCustom, setCircleLimit, setSequence } = useTasbih();
   const { t, lang } = useLang();
   const appearance = useAppearance();
@@ -58,14 +59,17 @@ export default function TasbihScreen({ onClose, azkarRequest }) {
   const reduceMotion = useReduceMotion();
   const [selector, setSelector] = useState(false);
   const [garden, setGarden] = useState(false);
-  const [azkar, setAzkar] = useState(azkarRequest);
+  const [azkar, setAzkar] = useState(false);
+  const handledAzkar = useRef(null);
   useEffect(() => {
-    setAzkar(azkarRequest);
-    if (azkarRequest) {
-      setGarden(false);
-      setSelector(false);
-    }
-  }, [azkarRequest]);
+    if (!state || !azkarRequest || handledAzkar.current === azkarRequest.key) return;
+    handledAzkar.current = azkarRequest.key;
+    setAzkar(false);
+    setGarden(false);
+    setSelector(false);
+    const id = dailyAzkarSetId(azkarRequest.period);
+    if (state.selectedDhikr !== id) select(id);
+  }, [azkarRequest, state, select]);
   const [pulse, setPulse] = useState(0);
   // Эффекты поверх дерева: размер области, последнее нажатие (листья) и
   // последний завершённый круг (полив). Новый объект на каждое событие.
@@ -143,18 +147,15 @@ export default function TasbihScreen({ onClose, azkarRequest }) {
   // Окно «после намаза»: проверяется на каждой отрисовке, а они идут на каждое
   // нажатие и на смену подсказки, поэтому отдельный таймер не нужен.
   const afterPrayer = afterPrayerNow(new Date(), AFTER_PRAYER.minutes);
-  // Одна подсказка под шапкой, а не стопка строк: пятница важнее окна после
-  // намаза. Подсказка прячется, если её набор уже выбран.
+  const azkarSet = azkarPeriod ? SETS.find(set => set.id === dailyAzkarSetId(azkarPeriod)) : null;
   const friday = isFridayNow();
   const slot = !state ? null
     : friday && state.selectedDhikr !== 'set:friday'
       ? { id: 'set:friday', label: t('tasbih_slot_friday') }
-      : afterPrayer && state.selectedDhikr !== 'set:after_prayer'
+      : !azkarSet && afterPrayer && state.selectedDhikr !== 'set:after_prayer'
         ? { id: 'set:after_prayer', label: t('tasbih_slot_after_prayer') }
         : null;
-  // Длинный азкар («Аллахумма антас-салям», завершающее единобожие) не помещается
-  // в две строки над счётчиком: он показывается карточкой целиком, а дерево
-  // становится меньше — его и так касаются один раз.
+  // Длинный азкар прокручивается в той же области над счётчиком.
   const longText = (item.arabic || '').length > 48;
   const onTreeLayout = e => {
     const { width, height } = e.nativeEvent.layout;
@@ -169,7 +170,12 @@ export default function TasbihScreen({ onClose, azkarRequest }) {
   const breathStyle = useMemo(() => wateringBreath(watering, rootY), [watering, rootY]);
 
   if (azkar) {
-    return <AzkarScreen key={azkar} initialPeriod={azkar === 'manual' ? undefined : 'evening'} onClose={() => setAzkar(null)} />;
+    return <AzkarScreen initialPeriod={azkarPeriod ?? undefined}
+      onClose={() => setAzkar(false)} onStart={state ? period => {
+        const id = dailyAzkarSetId(period);
+        if (state.selectedDhikr !== id) select(id);
+        setAzkar(false);
+      } : undefined} />;
   }
 
   return (
@@ -215,6 +221,21 @@ export default function TasbihScreen({ onClose, azkarRequest }) {
             </View>}
           </Pressable>
         </View>
+
+        <MotionReveal visible={!!state && !!azkarSet}>
+          <Pressable accessibilityRole="button" disabled={!azkarSet || !state}
+            accessibilityState={{ selected: !!azkarSet && azkarSet.id === state?.selectedDhikr }}
+            onPress={() => {
+              if (azkarSet && state?.selectedDhikr !== azkarSet.id) { hapticLight(); select(azkarSet.id); }
+            }} style={styles.slotWrap}>
+            <View style={[styles.slot, styles.azkarSlot, { borderColor: accent }]}>
+              <Icon name="azkar" size={15} color={accent} />
+              <Text style={[styles.slotText, { color: accent }]}>
+                {pick(azkarSet, lang)}{azkarSet && azkarSet.id !== state?.selectedDhikr ? '  ›' : ''}
+              </Text>
+            </View>
+          </Pressable>
+        </MotionReveal>
 
         {slot && (
           <Pressable accessibilityRole="button" accessibilityLabel={slot.label.replace('›', '').trim()}
@@ -301,7 +322,7 @@ export default function TasbihScreen({ onClose, azkarRequest }) {
 
       <DhikrSheet visible={selector} onClose={() => setSelector(false)} state={state}
         select={select} addCustom={addCustom} removeCustom={removeCustom} setCircleLimit={setCircleLimit} setSequence={setSequence}
-        onOpenAzkar={() => { setSelector(false); setAzkar('manual'); }} />
+        onOpenAzkar={() => { setSelector(false); setAzkar(true); }} />
 
       <GardenSheet visible={garden} onClose={() => setGarden(false)} state={state} plant={plant} setActive={setActive} />
     </ThemedBackground>
@@ -330,6 +351,7 @@ const styles = StyleSheet.create({
   wordsContent: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: SPACING.xs, paddingVertical: SPACING.xs },
   slotWrap: { alignItems: 'center', marginTop: SPACING.xs },
   slot: { minHeight: 34, paddingHorizontal: SPACING.md, borderRadius: RADIUS.pill, borderWidth: 1, justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.05)' },
+  azkarSlot: { flexDirection: 'row', alignItems: 'center', gap: SPACING.xs },
   slotText: { ...LEGIBLE, ...TYPE.caption, fontSize: 13, fontWeight: '600' },
   arabic: { ...LEGIBLE, ...ARABIC.lg, fontFamily: FONTS.arabic, color: COLORS.text, textAlign: 'center' },
   phrase: { ...LEGIBLE, ...TYPE.subhead, color: COLORS.text, textAlign: 'center', marginTop: SPACING.xs },

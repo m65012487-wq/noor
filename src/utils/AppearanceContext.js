@@ -5,29 +5,10 @@ import { useLang } from '../i18n/LanguageContext';
 
 const AppearanceContext = createContext(null);
 
-// Оформление держится на осях: тема (сцена или живой фон), цветовая схема и шрифт.
-// Фотообои («Лазурь», «Рассвет», «Космос» и прочие) убраны: они тянули
-// за собой одиннадцать полноэкранных картинок, конкурировали с текстом
-// и всё равно уступали узорам по читаемости.
-
-// Плитка одна на все схемы: она белая на прозрачном фоне и красится через
-// tintColor, поэтому «узор × цвет» не размножается файлами.
+// Оформление: живой фон, цветовая схема и шрифты.
 export const PATTERNS = [
   // Однотонный градиент схемы — для тех, кому рисунок под текстом мешает.
   { id: 'none',     label_en: 'Plain', label_tr: 'Sade', label_id: 'Polos', label_fr: 'Uni', label_de: 'Schlicht', label_es: 'Liso',    label_ru: 'Без рисунка', kind: 'none' },
-
-  // Сцены — растягиваются на весь экран и разложены на три плана, которые
-  // сдвигаются при наклоне телефона; цвет задаёт схема. Убраны по просьбе:
-  // «Город», «Горы», «Оазис», «Сад», «Мечеть у воды», узоры «Купола», «Фонари»,
-  // «Цветок», «Гирих», сцены «Полумесяц», «Скакуны», «Скалы», «Оливы»,
-  // «Миндаль», «Тюльпаны», «Розы», «Кувшинки», «Сабля», «Знамя», «Кедры»,
-  // «Всадник», «Табун», «Клинки».
-  { id: 'desert',   label_en: 'Desert', label_tr: 'Çöl', label_id: 'Gurun', label_fr: 'Désert', label_de: 'Wüste', label_es: 'Desierto',   label_ru: 'Пустыня',  kind: 'scene' },
-  // Сцены Krea-2 (scripts/tasbih_assets/build_scenes_v5.py).
-  { id: 'caravan',  label_en: 'Caravan', label_tr: 'Kervan', label_id: 'Kafilah', label_fr: 'Caravane', label_de: 'Karawane', label_es: 'Caravana',  label_ru: 'Караван',  kind: 'scene' },
-  { id: 'blossom',  label_en: 'Blossom', label_tr: 'Çiçeklenme', label_id: 'Mekar', label_fr: 'Floraison', label_de: 'Blüte', label_es: 'Floración',  label_ru: 'Цветение', kind: 'scene' },
-  { id: 'gallop',   label_en: 'Gallop', label_tr: 'Dörtnala', label_id: 'Berderap', label_fr: 'Galop', label_de: 'Galopp', label_es: 'Galope',   label_ru: 'Скачка',   kind: 'scene' },
-  { id: 'rest',     label_en: 'Rest', label_tr: 'Mola', label_id: 'Istirahat', label_fr: 'Halte', label_de: 'Rast', label_es: 'Descanso',     label_ru: 'Привал',   kind: 'scene' },
 
   // Живые абстрактные темы (src/components/LiveBackground.js): рисуются кодом
   // в цветах схемы и медленно движутся.
@@ -43,39 +24,7 @@ const RETIRED_PATTERNS = { glow: 'dust', ripples: 'dust' };
 
 // Узор по умолчанию и замена убранных узоров и сцен: сохранённый выбор, которого
 // больше нет в PATTERNS, откатывается сюда.
-export const DEFAULT_PATTERN = 'desert';
-
-
-// Сцена — не один файл, а три плана от дальнего к ближнему. Разложены они
-// ради параллакса: при наклоне телефона ближний план уезжает заметно
-// сильнее дальнего, и плоская картинка получает глубину.
-export const SCENE_LAYERS = {
-  desert: [
-    require('../../assets/scenes/desert-1.png'),
-    require('../../assets/scenes/desert-2.png'),
-    require('../../assets/scenes/desert-3.png'),
-  ],
-  caravan: [
-    require('../../assets/scenes/caravan-1.png'),
-    require('../../assets/scenes/caravan-2.png'),
-    require('../../assets/scenes/caravan-3.png'),
-  ],
-  blossom: [
-    require('../../assets/scenes/blossom-1.png'),
-    require('../../assets/scenes/blossom-2.png'),
-    require('../../assets/scenes/blossom-3.png'),
-  ],
-  gallop: [
-    require('../../assets/scenes/gallop-1.png'),
-    require('../../assets/scenes/gallop-2.png'),
-    require('../../assets/scenes/gallop-3.png'),
-  ],
-  rest: [
-    require('../../assets/scenes/rest-1.png'),
-    require('../../assets/scenes/rest-2.png'),
-    require('../../assets/scenes/rest-3.png'),
-  ],
-};
+export const DEFAULT_PATTERN = 'dust';
 
 export function patternKind(id) {
   return PATTERNS.find((p) => p.id === id)?.kind || 'none';

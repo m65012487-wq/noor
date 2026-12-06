@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { View, ActivityIndicator } from 'react-native';
 import { NavigationContainer, createNavigationContainerRef } from '@react-navigation/native';
-import { EVENING_AZKAR_TAG } from './src/utils/azkarReminder';
+import { AZKAR_TAG, cancelLegacyAzkarReminder, EVENING_AZKAR_TAG } from './src/utils/azkarReminder';
 import { KAHF_TAG } from './src/utils/kahfReminder';
 import { KAHF, loadKahf } from './src/utils/fridayKahf';
 import { getSurahList } from './src/utils/quranApi';
@@ -32,14 +32,16 @@ let lastOpenedNotification = null;
 async function openNotification(response) {
   const notification = response?.notification;
   const request = notification?.request;
-  const tag = request?.content?.data?.tag;
-  if ((tag !== KAHF_TAG && tag !== EVENING_AZKAR_TAG) || !navigationRef.isReady()) return;
+  const data = request?.content?.data;
+  const tag = data?.tag;
+  const azkar = tag === AZKAR_TAG || tag === EVENING_AZKAR_TAG;
+  if ((!azkar && tag !== KAHF_TAG) || !navigationRef.isReady()) return;
   const key = `${request.identifier}:${notification.date}`;
   if (lastOpenedNotification === key) return;
   lastOpenedNotification = key;
   await Notifications.clearLastNotificationResponseAsync().catch(() => {});
-  if (tag === EVENING_AZKAR_TAG) {
-    navigationRef.navigate('Prayer', { azkarNotificationKey: key });
+  if (azkar) {
+    navigationRef.navigate('Prayer', { azkarNotificationKey: key, azkarNotificationPeriod: data.period === 'morning' ? 'morning' : 'evening' });
     return;
   }
   let surah = KAHF;
@@ -95,6 +97,7 @@ export default function App() {
       // времён: иначе первый экран показал бы время по запасному способу и
       // сразу пересчитался. Ошибок функция не бросает.
       await loadStoredTables();
+      await cancelLegacyAzkarReminder();
       await requestNotifPermission();
       setReady(true);
     })();

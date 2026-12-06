@@ -375,7 +375,7 @@ export default function ReadingScreen() {
                   }}>
                 {showArabic && <Text style={[styles.ar, { fontSize: READER.ayah.fontSize * fontScale, lineHeight: READER.ayah.lineHeight * fontScale }]}>{ayah.ar}</Text>}
                 {showTranslit && !!ayah.tr && (
-                  <Text style={[styles.tr, { fontSize: READER.translit.fontSize * fontScale, fontFamily: fonts?.reading }]}>{ayah.tr}</Text>
+                  <Text style={[styles.tr, { fontSize: READER.translit.fontSize * fontScale, lineHeight: READER.translit.lineHeight * fontScale, fontFamily: fonts?.reading }]}>{ayah.tr}</Text>
                 )}
                 {showTranslation && (
                   <Text style={[styles.en, { fontSize: READER.trans.fontSize * fontScale, lineHeight: READER.trans.lineHeight * fontScale, fontFamily: fonts?.reading }]}>{ayah.en}</Text>

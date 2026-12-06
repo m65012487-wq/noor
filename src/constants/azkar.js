@@ -1,5 +1,6 @@
 const shared = [
   {
+    shortRu: 'Бисмилляхи-ллязи', shortEn: 'Bismillāhi-lladhī',
     key: 'bismillah', repetitions: 3, source: 'Abu Dawud 5088', url: 'https://sunnah.com/abudawud:5088',
     arabic: 'بِسْمِ اللَّهِ الَّذِي لَا يَضُرُّ مَعَ اسْمِهِ شَيْءٌ فِي الْأَرْضِ وَلَا فِي السَّمَاءِ وَهُوَ السَّمِيعُ الْعَلِيمُ',
     ru: 'С именем Аллаха, с именем Которого ничто не причинит вреда ни на земле, ни на небе. Он — Слышащий, Знающий.',
@@ -15,11 +16,13 @@ const shared = [
 
 const timesOfDay = {
   morning: {
+    shortRu: 'Дуа при наступлении утра', shortEn: 'Supplication at morning',
     arabic: 'اللَّهُمَّ بِكَ أَصْبَحْنَا وَبِكَ أَمْسَيْنَا وَبِكَ نَحْيَا وَبِكَ نَمُوتُ وَإِلَيْكَ الْمَصِيرُ',
     ru: 'О Аллах, по Твоей воле мы встречаем утро и вечер, живём и умираем. К Тебе — возвращение.',
     en: 'O Allah, by Your will we reach morning and evening, we live and die. To You is the return.',
   },
   evening: {
+    shortRu: 'Дуа при наступлении вечера', shortEn: 'Supplication at evening',
     arabic: 'اللَّهُمَّ بِكَ أَمْسَيْنَا وَبِكَ أَصْبَحْنَا وَبِكَ نَحْيَا وَبِكَ نَمُوتُ وَإِلَيْكَ النُّشُورُ',
     ru: 'О Аллах, по Твоей воле мы встречаем вечер и утро, живём и умираем. К Тебе — воскресение.',
     en: 'O Allah, by Your will we reach evening and morning, we live and die. To You is the resurrection.',

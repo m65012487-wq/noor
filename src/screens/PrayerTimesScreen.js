@@ -18,7 +18,7 @@ import { useTablesVersion } from '../utils/useOfficialTables';
 import { syncOfficialTables } from '../utils/timesServer';
 import { localDateKey } from '../utils/calendarDate';
 import { updateSchedule } from '../utils/scheduleQueue';
-import { setPrayerDays, isFridayNow } from '../utils/prayerWindow';
+import { setPrayerDays, isFridayNow, azkarPeriodNow } from '../utils/prayerWindow';
 import { loadKahf, KAHF } from '../utils/fridayKahf';
 import MotionReveal from '../components/MotionReveal';
 import { syncKahfReminder } from '../utils/kahfReminder';
@@ -50,7 +50,7 @@ export default function PrayerTimesScreen({ route }) {
   const { t, lang } = useLang();
   const navigation = useNavigation();
   const focused = useIsFocused();
-  const clearAzkarRequest = useCallback(() => navigation.setParams({ azkarNotificationKey: undefined }), [navigation]);
+  const clearAzkarRequest = useCallback(() => navigation.setParams({ azkarNotificationKey: undefined, azkarNotificationPeriod: undefined }), [navigation]);
   const [kahf, setKahf] = useState(null);
   const swipe = useTabSwipe('Prayer');
   const { accent } = useAppearance();
@@ -203,6 +203,7 @@ export default function PrayerTimesScreen({ route }) {
       await schedulePrayerReminders({
         timesForDate: date => days.find(day => day.date === localDateKey(date))?.timings,
         reminders, sound: notifSoundFile(notifSound), atTimeSound: adhanNotifSoundFile(adhanNotifSound),
+        azkar: { days, title: period => t(period === 'morning' ? 'azkar_morning_notif' : 'azkar_evening_notif'), body: t('azkar_notif_body') },
         label: p => prayerName(p, lang),
         body: (p, minutes) => p === 'Sunrise' ? t('notif_sunrise')
           : minutes === 0 ? t('prayer_notif_time_for', { name: prayerName(p, lang) })
@@ -460,7 +461,7 @@ export default function PrayerTimesScreen({ route }) {
           пружинкой возвращает форму. */}
       <PixelPal squashed={scheduleOpen} pressDelay={press.delay} pressMs={press.pressMs}
         releaseMs={press.releaseMs} azkarNotificationKey={route.params?.azkarNotificationKey}
-        onAzkarOpened={clearAzkarRequest} />
+        azkarNotificationPeriod={route.params?.azkarNotificationPeriod} onAzkarOpened={clearAzkarRequest} azkarPeriod={azkarPeriodNow(clock, days)} />
     </View>
   );
 }

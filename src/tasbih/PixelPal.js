@@ -556,7 +556,7 @@ const Pal = memo(function Pal({ place, colors, character, hasGift, friday, activ
 // pressDelay — через сколько после раскрытия край расписания коснётся макушки;
 // pressMs — сколько он ещё идёт до конца, сплющивая ростка; releaseMs — за
 // сколько при закрытии край поднимается выше макушки. Считает экран.
-export default memo(function PixelPal({ squashed = false, pressDelay = 320, pressMs = 100, releaseMs = 110, azkarNotificationKey, onAzkarOpened }) {
+export default memo(function PixelPal({ squashed = false, pressDelay = 320, pressMs = 100, releaseMs = 110, azkarNotificationKey, azkarNotificationPeriod, onAzkarOpened, azkarPeriod }) {
   const { state, error } = useTasbih();
   const { t } = useLang();
   const reduceMotion = useReduceMotion();
@@ -642,10 +642,10 @@ export default memo(function PixelPal({ squashed = false, pressDelay = 320, pres
   useEffect(() => {
     if (!focused || !azkarNotificationKey || handledAzkar.current === azkarNotificationKey) return;
     handledAzkar.current = azkarNotificationKey;
-    setAzkarRequest(azkarNotificationKey);
+    setAzkarRequest({ key: azkarNotificationKey, period: azkarNotificationPeriod });
     if (!open) openGarden();
     onAzkarOpened();
-  }, [focused, azkarNotificationKey, open, openGarden, onAzkarOpened]);
+  }, [focused, azkarNotificationKey, azkarNotificationPeriod, open, openGarden, onAzkarOpened]);
   const openFromPal = useCallback(() => {
     setAzkarRequest(null);
     openGarden();
@@ -674,7 +674,7 @@ export default memo(function PixelPal({ squashed = false, pressDelay = 320, pres
       <Modal visible={shown} transparent animationType="none" onRequestClose={closeGarden}>
         <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width, height }, insets }}>
           <Animated.View style={{ flex: 1, transform: [{ translateX: slide }] }}>
-            <TasbihScreen onClose={closeGarden} azkarRequest={azkarRequest} />
+            <TasbihScreen onClose={closeGarden} azkarRequest={azkarRequest} azkarPeriod={azkarPeriod} />
           </Animated.View>
         </SafeAreaProvider>
       </Modal>

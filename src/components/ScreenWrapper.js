@@ -9,7 +9,7 @@ import { NavigationContext } from '@react-navigation/native';
 import { SPACING } from '../constants/theme';
 import LiveBackground from './LiveBackground';
 import {
-  useAppearance, SCENE_LAYERS, patternKind,
+  useAppearance, patternKind,
 } from '../utils/AppearanceContext';
 
 // Насколько уезжает каждый план при полном наклоне, в точках: дальний почти
@@ -153,7 +153,7 @@ export function ThemedBackground({ children, plain = false, scene = null, style 
   }
 
   // Сцена разложена на три плана и собирается стопкой.
-  const layers = scene || SCENE_LAYERS[appearance.pattern];
+  const layers = scene;
   if (kind === 'scene' && layers) {
     return (
       <LinearGradient colors={bg} style={[styles.flex, style]}>

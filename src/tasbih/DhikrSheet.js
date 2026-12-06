@@ -9,7 +9,7 @@ import { localized, pick } from '../i18n/languages';
 import { useAppearance } from '../utils/AppearanceContext';
 import { hapticLight } from '../utils/haptics';
 import SequenceEditor from './SequenceEditor';
-import { DHIKR, ownSequenceSteps, SETS } from './model';
+import { DHIKR, ownSequenceSteps, sequenceSteps, SETS } from './model';
 import { isFridayNow } from '../utils/prayerWindow';
 
 // Три вкладки вместо одного списка в полтора десятка строк: «Наборы» (своя
@@ -57,17 +57,14 @@ export default function DhikrSheet({ visible, onClose, state, select, addCustom,
 
   if (!state) return null;
 
-  const stepsLine = steps => steps.map(step => {
-    const d = DHIKR.find(x => x.id === step.id);
-    const name = d ? (pick(d, lang)) : step.id;
-    return `${name} ${step.target}`;
-  }).join(' · ');
+  const stepsLine = id => sequenceSteps({ ...state, selectedDhikr: id })
+    .map(step => `${pick(step, lang)} ${step.target}`).join(' · ');
   const friday = isFridayNow();
   const groups = {
     sets: [
       { id: 'sequence', label: t('dhikr_my_sequence'),
         sub: ownSequenceSteps(state).map(step => `${pick(step, lang)} ${step.target}`).join(' · '), editSequence: true },
-      ...SETS.map(set => ({ id: set.id, label: pick(set, lang), sub: stepsLine(set.steps),
+      ...SETS.map(set => ({ id: set.id, label: pick(set, lang), sub: stepsLine(set.id),
         tag: set.id === 'set:friday' && friday ? t('dhikr_today') : null })),
       { id: 'free', label: t('dhikr_free_count'), sub: state.circleLimit ? t('dhikr_free_circles_sub') : t('dhikr_free_plain_sub') },
     ],

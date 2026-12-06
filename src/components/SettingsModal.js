@@ -98,12 +98,6 @@ function Section({ id, icon, title, open, onToggle, children }) {
   );
 }
 
-// Группы тем в настройках: «Без рисунка» стоит среди картин.
-const PATTERN_GROUPS = [
-  { kind: 'live', kinds: ['live'], title: 'themes_live' },
-  { kind: 'scene', kinds: ['none', 'scene'], title: 'themes_scenes' },
-];
-
 // Сетка в три колонки: кнопки одной ширины встают ровными рядами, а не
 // «лесенкой» из чипов разной длины.
 function Grid({ children }) {
@@ -367,28 +361,19 @@ export default function SettingsModal({ visible, onClose, onFajrAlarmChange, ala
           open={openSection === 'appearance'} onToggle={toggle}>
           {openSection === 'appearance' && visible && <AppIconPicker accent={accentColor} />}
 
-          {/* Темы по группам: живые отдельно от картин. Общего заголовка
-              «Узор» над ними нет — узоров в приложении больше нет, а группы
-              и так подписаны. */}
-          {PATTERN_GROUPS.map((g) => (
-            <View key={g.kind}>
-              <Text style={styles.label}>{t(g.title)}</Text>
-              <Grid>
-                {PATTERNS.filter((p) => g.kinds.includes(p.kind)).map((p) => (
-                  <Cell key={p.id} active={pattern === p.id} onPress={() => choosePattern(p.id)}
-                    style={pattern === p.id && activeBg}>
-                    <Text style={[styles.cellText, pattern === p.id && styles.cellTextActive]} {...FIT}>
-                      {localized(p, 'label', lang)}
-                    </Text>
-                  </Cell>
-                ))}
-              </Grid>
-            </View>
-          ))}
+          <Text style={styles.label}>{t('themes_live')}</Text>
+          <Grid>
+            {PATTERNS.map(p => (
+              <Cell key={p.id} active={pattern === p.id} onPress={() => choosePattern(p.id)}
+                style={pattern === p.id && activeBg}>
+                <Text style={[styles.cellText, pattern === p.id && styles.cellTextActive]} {...FIT}>
+                  {localized(p, 'label', lang)}
+                </Text>
+              </Cell>
+            ))}
+          </Grid>
 
-          {/* Параллакс касается только картин: живые темы движутся сами.
-              Выключатель нужен потому, что движущийся фон переносят не все,
-              а при «Уменьшении движения» в iOS он и так не работает. */}
+          {/* Параллакс управляет движением планов в саду. */}
           <TouchableOpacity style={styles.row}
             onPress={() => toggleParallax(!parallax)} activeOpacity={0.8}>
             <View style={{ flex: 1 }}>
