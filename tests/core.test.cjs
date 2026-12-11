@@ -69,6 +69,13 @@ test('both daily azkar sets count the right texts and targets in the garden', ()
     const steps = model.sequenceSteps(state);
     assert.deepEqual(steps.map(step => step.target), [1, 3, 100]);
     assert.deepEqual(steps.map(step => step.arabic), azkarFor(period).map(entry => entry.arabic));
+    const text = azkarFor(period);
+    for (let i = 0; i < 2; i += 1) {
+      assert.equal(steps[i].full_ru, text[i].translit_ru);
+      assert.equal(steps[i].full_en, text[i].translit_en);
+      assert.ok(steps[i].full_ru.length > steps[i].ru.length, steps[i].id);
+      assert.ok(steps[i].full_en.length > steps[i].en.length, steps[i].id);
+    }
     const first = model.registerDhikr(state, day);
     const second = model.advance(first);
     assert.equal(first.totalDhikrCount, 1);

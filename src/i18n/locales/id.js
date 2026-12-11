@@ -10,6 +10,7 @@ export default {
   azkar_morning: "Pagi",
   azkar_evening: "Petang",
   azkar_start: "Mulai di Tasbih",
+  tasbih_full_text: "Teks lengkap",
   azkar_morning_notif: "Zikir pagi",
   azkar_evening_notif: "Zikir petang",
   azkar_notif_body: "Waktunya membaca zikir.",

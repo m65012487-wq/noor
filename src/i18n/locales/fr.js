@@ -10,6 +10,7 @@ export default {
   azkar_morning: "Matin",
   azkar_evening: "Soir",
   azkar_start: "Commencer dans le Tasbih",
+  tasbih_full_text: "Texte intégral",
   azkar_morning_notif: "Invocations du matin",
   azkar_evening_notif: "Invocations du soir",
   azkar_notif_body: "C’est le moment de lire les invocations.",

@@ -171,6 +171,7 @@ function dhikrDefinition(state, id, target) {
   const azkar = Object.hasOwn(dailyAzkarDefinitions, id) ? dailyAzkarDefinitions[id] : null;
   if (azkar) {
     return { id, arabic: azkar.arabic, ru: azkar.shortRu, en: azkar.shortEn,
+      full_ru: azkar.translit_ru, full_en: azkar.translit_en,
       translation_ru: azkar.ru, translation_en: azkar.en, target };
   }
   const found = DHIKR.find(d => d.id === id);

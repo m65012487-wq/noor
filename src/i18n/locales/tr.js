@@ -10,6 +10,7 @@ export default {
   azkar_morning: "Sabah",
   azkar_evening: "Akşam",
   azkar_start: "Tesbihte başla",
+  tasbih_full_text: "Tam metin",
   azkar_morning_notif: "Sabah zikirleri",
   azkar_evening_notif: "Akşam zikirleri",
   azkar_notif_body: "Zikir okuma vakti.",

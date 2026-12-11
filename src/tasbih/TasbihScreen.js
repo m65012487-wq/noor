@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Text from '../components/AppText';
 import { ThemedBackground, useReduceMotion } from '../components/ScreenWrapper';
 import GlassView from '../components/GlassView';
+import DraggableSheet from '../components/DraggableSheet';
 import MotionReveal from '../components/MotionReveal';
 import ArabicFitText from '../components/ArabicFitText';
 import Icon from '../components/Icon';
@@ -59,6 +60,7 @@ export default function TasbihScreen({ onClose, azkarRequest, azkarPeriod }) {
   const reduceMotion = useReduceMotion();
   const [selector, setSelector] = useState(false);
   const [garden, setGarden] = useState(false);
+  const [textOpen, setTextOpen] = useState(false);
   const [azkar, setAzkar] = useState(false);
   const handledAzkar = useRef(null);
   useEffect(() => {
@@ -67,6 +69,7 @@ export default function TasbihScreen({ onClose, azkarRequest, azkarPeriod }) {
     setAzkar(false);
     setGarden(false);
     setSelector(false);
+    setTextOpen(false);
     const id = dailyAzkarSetId(azkarRequest.period);
     if (state.selectedDhikr !== id) select(id);
   }, [azkarRequest, state, select]);
@@ -119,7 +122,7 @@ export default function TasbihScreen({ onClose, azkarRequest, azkarPeriod }) {
     Animated.timing(textFade, { toValue: 1, duration: reduceMotion ? 150 : 350, useNativeDriver: true }).start();
   }, [item.id, textFade, reduceMotion]);
   // У длинных азкаров ru/en — короткое имя для списков, full_* — вся транскрипция.
-  const phrase = item[`full_${lang}`] || pick(item, lang);
+  const phrase = localized(item, 'full', lang) || pick(item, lang);
   const translation = localized(item, 'translation', lang);
   const { height } = useWindowDimensions();
   const wordsHeight = Math.round(Math.min(174, Math.max(100, height * 0.22)));
@@ -156,7 +159,7 @@ export default function TasbihScreen({ onClose, azkarRequest, azkarPeriod }) {
         ? { id: 'set:after_prayer', label: t('tasbih_slot_after_prayer') }
         : null;
   // Длинный азкар прокручивается в той же области над счётчиком.
-  const longText = (item.arabic || '').length > 48;
+  const longText = (item.arabic || '').length > 48 || phrase.length > 80;
   const onTreeLayout = e => {
     const { width, height } = e.nativeEvent.layout;
     setTreeSize(prev => (Math.abs(prev.width - width) < 0.5 && Math.abs(prev.height - height) < 0.5 ? prev : { width, height }));
@@ -262,6 +265,11 @@ export default function TasbihScreen({ onClose, azkarRequest, azkarPeriod }) {
               <Text style={[styles.phrase, longText && styles.phraseLong]}>{phrase}</Text>
               {!!translation && <Text style={styles.translation}>{translation}</Text>}
               </ScrollView>
+              {longText && (
+                <Pressable accessibilityRole="button" onPress={() => setTextOpen(true)} style={styles.fullTextButton}>
+                  <Text style={[styles.slotText, { color: accent }]}>{t('tasbih_full_text')}</Text>
+                </Pressable>
+              )}
             </Animated.View>
 
             <Animated.View style={[styles.counter, { transform: [{ scale: reduceMotion ? 1 : flashScale }] }]}>
@@ -324,6 +332,14 @@ export default function TasbihScreen({ onClose, azkarRequest, azkarPeriod }) {
         select={select} addCustom={addCustom} removeCustom={removeCustom} setCircleLimit={setCircleLimit} setSequence={setSequence}
         onOpenAzkar={() => { setSelector(false); setAzkar(true); }} />
 
+      <DraggableSheet visible={textOpen} onClose={() => setTextOpen(false)} title={t('tasbih_full_text')} maxHeightPct={0.92}>
+        <View style={styles.fullText}>
+          {!!item.arabic && <Text style={styles.arabic} accessibilityLanguage="ar">{item.arabic}</Text>}
+          <Text style={styles.phrase}>{phrase}</Text>
+          {!!translation && <Text style={styles.translation}>{translation}</Text>}
+        </View>
+      </DraggableSheet>
+
       <GardenSheet visible={garden} onClose={() => setGarden(false)} state={state} plant={plant} setActive={setActive} />
     </ThemedBackground>
   );
@@ -348,6 +364,8 @@ const styles = StyleSheet.create({
   // две строки и переводом в одну.
   words: { overflow: 'hidden', flexShrink: 0 },
   wordsScroll: { flex: 1 },
+  fullTextButton: { minHeight: 44, alignSelf: 'center', justifyContent: 'center', paddingHorizontal: SPACING.md },
+  fullText: { gap: SPACING.md, paddingBottom: SPACING.md },
   wordsContent: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: SPACING.xs, paddingVertical: SPACING.xs },
   slotWrap: { alignItems: 'center', marginTop: SPACING.xs },
   slot: { minHeight: 34, paddingHorizontal: SPACING.md, borderRadius: RADIUS.pill, borderWidth: 1, justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.05)' },

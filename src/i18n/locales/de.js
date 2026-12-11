@@ -10,6 +10,7 @@ export default {
   azkar_morning: "Morgens",
   azkar_evening: "Abends",
   azkar_start: "Im Tasbih beginnen",
+  tasbih_full_text: "Vollständiger Text",
   azkar_morning_notif: "Morgendliches Gedenken",
   azkar_evening_notif: "Abendliches Gedenken",
   azkar_notif_body: "Zeit für das Gedenken.",

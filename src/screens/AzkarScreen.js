@@ -7,7 +7,7 @@ import Icon from '../components/Icon';
 import { azkarFor } from '../constants/azkar';
 import { ARABIC, COLORS, FONTS, RADIUS, SPACING, TYPE } from '../constants/theme';
 import { useLang } from '../i18n/LanguageContext';
-import { pick } from '../i18n/languages';
+import { localized, pick } from '../i18n/languages';
 import { useAppearance } from '../utils/AppearanceContext';
 
 const PERIODS = ['morning', 'evening'];
@@ -50,6 +50,7 @@ export default function AzkarScreen({ initialPeriod, onClose, onStart }) {
         {azkarFor(period).map(entry => (
           <GlassView key={entry.key} radius={RADIUS.lg} style={styles.card}>
             <Text accessibilityLanguage="ar" style={styles.arabic}>{entry.arabic}</Text>
+            <Text style={styles.translit}>{localized(entry, 'translit', lang)}</Text>
             <Text style={styles.meaning}>{pick(entry, lang)}</Text>
             <View style={styles.metadata}>
               <Text style={styles.repetitions}>× {entry.repetitions}</Text>
@@ -76,6 +77,7 @@ const styles = StyleSheet.create({
   list: { gap: SPACING.md, paddingBottom: SPACING.md },
   card: { padding: SPACING.md },
   arabic: { ...ARABIC.lg, fontFamily: FONTS.arabic, color: COLORS.text, textAlign: 'right', writingDirection: 'rtl' },
+  translit: { ...TYPE.callout, color: COLORS.text, marginTop: SPACING.sm },
   meaning: { ...TYPE.callout, color: COLORS.textMuted, marginTop: SPACING.sm },
   metadata: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap' },
   repetitions: { ...TYPE.caption, color: COLORS.textMuted },
