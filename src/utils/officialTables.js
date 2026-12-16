@@ -45,7 +45,7 @@ const BUILTIN_TABLES = [
 
 const NAMES = ['Fajr', 'Sunrise', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
 const RAD = Math.PI / 180;
-const CLOCK = /^\d{2}:\d{2}$/;
+const CLOCK = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 // ---------- Охват: управление и пункт ----------
@@ -122,6 +122,10 @@ export function isValidTable(table) {
     && Number.isFinite(table.utcOffset)
     && typeof table.start === 'string' && ISO_DATE.test(table.start)
     && Array.isArray(table.days);
+}
+
+export function isValidDownloadedTable(table) {
+  return isValidTable(table) && table.days.length > 0 && table.days.every((row) => rowParts(row) !== null);
 }
 
 const tableYear = (table) => Number(table.start.slice(0, 4));
@@ -357,11 +361,15 @@ function sameDayLastYear(date) {
 
 // Времена из строки таблицы на этот день или null: строки нет за пределами
 // таблицы, а строку с сервера на всякий случай проверяем по виду.
-function rowTimes(table, date) {
-  const row = table.days[dayIndex(table.start, date)];
+function rowParts(row) {
   if (typeof row !== 'string') return null;
   const parts = row.split(' ');
-  if (!NAMES.every((_, i) => CLOCK.test(parts[i] || ''))) return null;
+  return parts.length === NAMES.length && parts.every((part) => CLOCK.test(part)) ? parts : null;
+}
+
+function rowTimes(table, date) {
+  const parts = rowParts(table.days[dayIndex(table.start, date)]);
+  if (!parts) return null;
   return Object.fromEntries(NAMES.map((name, i) => [name, parts[i]]));
 }
 

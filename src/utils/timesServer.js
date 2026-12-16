@@ -12,7 +12,7 @@
 //   manifest  — какие таблицы скачаны: id -> hash, с которым скачаны;
 //   table:<id> — сама таблица ({ hash, table }), id вида ru-kbr/kbr/2026.
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { batchInstall, installIndex, installTables, isValidTable, resolveAuthority, resolvePlace } from './officialTables';
+import { batchInstall, installIndex, installTables, isValidDownloadedTable, resolveAuthority, resolvePlace } from './officialTables';
 
 export const SERVER_URL = 'https://m65012487-wq.github.io/noor-times/v1/';
 
@@ -62,7 +62,7 @@ async function restore() {
     const found = [];
     for (const id of Object.keys(manifest)) {
       const item = await read(KEY_TABLE + id);
-      if (!item || !isValidTable(item.table)) continue;
+      if (!item || !isValidDownloadedTable(item.table)) continue;
       found.push(item.table);
       stored.set(id, item.hash ?? null);
     }
@@ -139,7 +139,7 @@ const isCurrent = ({ id, entry }) => stored.has(id) && (entry.hash == null || st
 // таблица не вправе занять место настоящей. Длина и начало сверяются, когда
 // индекс их назвал.
 function matches(table, { authority, place, entry }) {
-  return isValidTable(table) && table.authority === authority.id && table.place.id === place.id
+  return isValidDownloadedTable(table) && table.authority === authority.id && table.place.id === place.id
     && Number(table.start.slice(0, 4)) === entry.year
     && (typeof entry.start !== 'string' || table.start === entry.start)
     && (!Number.isFinite(entry.days) || table.days.length === entry.days);

@@ -2306,3 +2306,21 @@ test('the Friday al-Kahf progress is its own record: it never moves back and sta
   // следующая пятница — с нуля
   assert.deepEqual(await kahf.loadKahf(new Date(2026, 9, 16, 10, 0)), { friday: '2026-10-16', ayah: 0, done: false });
 });
+
+test('sync rejects impossible clock values and retains the last valid table', () => inZone('Europe/Moscow', async () => {
+  const { server, tables } = syncWorld(memoryStorage());
+  const world = fakeServer();
+  const day = noon(2026, 6, 10);
+  const old = world.index();
+  assert.equal(await withFetch(world.fetch, () => server.syncOfficialTables(HERE, { now: NOW })), true);
+  const before = tables.officialTimes('xx-a', HERE, day);
+  assert.ok(before);
+  const changed = old.authorities[0].places[0].tables.find((entry) => entry.year === 2026);
+  changed.hash = 'invalid-clock-v2';
+  world.publish('index.json', old, '"e2"');
+  const bad = fakeTable('xx-a', world.place, 2026, 26);
+  bad.days[0] = bad.days[0].replace(/^\d{2}:\d{2}/, '99:99');
+  world.publish(changed.path, bad);
+  assert.equal(await withFetch(world.fetch, () => server.syncOfficialTables(HERE, { now: NOW + 13 * HOUR })), false);
+  assert.deepEqual(tables.officialTimes('xx-a', HERE, day), before);
+}));
