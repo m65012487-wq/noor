@@ -21,7 +21,7 @@ on:
 jobs:
   ipa:
     name: Неподписанная сборка
-    runs-on: macos-15-intel
+    runs-on: macos-26
     timeout-minutes: 60
 
     steps:
@@ -30,7 +30,7 @@ jobs:
       - name: Выбрать Xcode
         uses: maxim-lobanov/setup-xcode@v1
         with:
-          xcode-version: latest-stable
+          xcode-version: '26.3'
 
       - uses: actions/setup-node@v4
         with:
