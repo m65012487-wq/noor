@@ -5,7 +5,7 @@ import { ensurePermission } from './prayerNotifications';
 import { loadJSON, saveJSON } from './helpers';
 import { localDateKey, prayerMoment } from './calendarDate';
 
-// Будильник на Фаджр на три ближайших утра: с Фаджра через выбранный интервал
+// Будильник на Фаджр на ближайшие утра: с Фаджра через выбранный интервал
 // и последний звонок за 15 минут до восхода, пока человек не отметит в
 // приложении «Я проснулся». Свайп или кнопка на экране будильника гасят только
 // текущий звонок — iOS не даёт запретить их, поэтому цепочка просто идёт дальше.
@@ -34,8 +34,8 @@ async function cancelKit(filter = () => true) {
 }
 
 export async function cancelFajrAlarm() {
-  const all = await Notifications.getAllScheduledNotificationsAsync();
-  await Promise.all(all.filter(n => n.content?.data?.tag === TAG).map(n => Notifications.cancelScheduledNotificationAsync(n.identifier)));
+  const all = await Notifications.getAllScheduledNotificationsAsync().catch(() => []);
+  await Promise.allSettled(all.filter(n => n.content?.data?.tag === TAG).map(n => Notifications.cancelScheduledNotificationAsync(n.identifier)));
   await cancelKit();
   // Будильники Noor в AlarmKit — только эти, поэтому снимаем и потерянные
   // (например, после переустановки, когда список id не сохранился).
@@ -46,12 +46,14 @@ export async function cancelFajrAlarm() {
 // сколько сигналов стоит, когда ближайший и почему нет ни одного.
 const STATUS_KEY = 'fajrAlarmStatus';
 async function saveStatus(status) { await saveJSON(STATUS_KEY, { ...status, at: Date.now() }); }
+export function nextFajrRing(status, now = Date.now()) {
+  return status?.rings?.find(([time]) => time > now) ?? [];
+}
 export async function getFajrAlarmStatus() { return loadJSON(STATUS_KEY, null); }
 
 // Есть ли разрешение на системные будильники. Первый вызов показывает запрос iOS.
 async function kitAuthorized() {
-  if (!alarmKitSupported()) return false;
-  try { return (await NoorAlarm.authorize()) === 'authorized'; } catch { return false; }
+  return alarmKitSupported() && (await NoorAlarm.authorize()) === 'authorized';
 }
 
 // «Срочный» уровень пробивает фокус «Сон», но требует права от Apple. Если
@@ -72,7 +74,7 @@ async function scheduleNotification(content, date) {
 export const LAST_CALL_MIN = 15;
 // Системных будильников на утро — не больше этого (интервал 3 мин на долгом окне).
 const KIT_MAX_PER_MORNING = 30;
-// Уведомлениям iOS даёт 64 места на приложение, 45 из них — напоминания о
+// Уведомлениям iOS даёт 64 места на приложение, 48 из них — напоминания о
 // намазе. Поэтому без AlarmKit на утро ставятся первые четыре звонка и
 // последний: 3 утра × 5 = 15 мест.
 const NOTIF_FIRST_RINGS = 4;
@@ -91,56 +93,138 @@ export function ringTimes(window, interval, kit) {
   return times;
 }
 
+// Ограничение для будильника, не для расчёта молитв. Ошибочные 12:00
+// или 22:00 при восходе в 07:30 иначе переносятся на предыдущие сутки.
+// Оставляем короткие переходы через полночь в северных графиках.
+export function validFajrWindow({ from, to }) {
+  return Number.isFinite(from) && Number.isFinite(to) && to > from
+    && to - from <= 6 * 3600000 && new Date(to).getHours() < 12;
+}
+
+function alarmTitle(title, time) {
+  const d = new Date(time);
+  const two = n => String(n).padStart(2, '0');
+  return title + ' · ' + two(d.getDate()) + '.' + two(d.getMonth() + 1)
+    + ' ' + two(d.getHours()) + ':' + two(d.getMinutes());
+}
+
 export async function scheduleFajrDays(days, labels) {
   const settings = await getFajrAlarmSettings();
-  await cancelFajrAlarm();
-  if (!settings.enabled) { await saveStatus({ count: 0, reason: 'off' }); return 0; }
-  const kit = await kitAuthorized();
-  if (!kit && !(await ensurePermission())) { await saveStatus({ count: 0, reason: 'denied' }); return 0; }
+  if (!settings.enabled) {
+    await cancelFajrAlarm();
+    await saveStatus({ count: 0, reason: 'off' });
+    return 0;
+  }
+  let kit = false;
+  let snapshot;
+  let error = null;
+  try {
+    if (await kitAuthorized()) {
+      snapshot = NoorAlarm.fixedTimes();
+      if (!snapshot || typeof snapshot !== 'object') throw new Error('AlarmKit unavailable');
+      kit = true;
+    }
+  } catch (e) {
+    // Не удалять системные звонки при сбое чтения. Резервируем уведомления.
+    error = String(e?.message || e);
+  }
   const now = Date.now();
   const awakeDate = await loadJSON('fajrAwakeDate', null);
   // Окно начинается с момента Фаджра, а не с его часов на дате строки: в графике
   // высоких широт Фаджр строки D бывает записан как 23:54, то есть вечером D−1.
   // date при этом остаётся датой строки — по ней отмечается «я проснулся».
-  const windows = days.map(day => ({ date: day.date,
+  const candidates = days.map(day => ({ date: day.date,
     from: prayerMoment(day, 'Fajr')?.getTime(),
     to: prayerMoment(day, 'Sunrise')?.getTime(),
-  })).filter(w => w.from && w.to > now && w.date !== awakeDate).slice(0, 3);
-  let scheduled = 0;
-  let next = null;
-  let level = kit ? 'alarmkit' : null;
-  let error = null;
-  const kitIds = [];
-  for (const window of windows) {
-    const rings = ringTimes(window, settings.interval, kit);
-    for (const time of rings) {
-      if (time <= now) continue;
-      const last = time === rings[rings.length - 1];
-      try {
-        if (kit) {
-          // «Стоп» системного экрана гасит только этот звонок: следующий придёт
-          // через интервал, поэтому кнопка честно называется «Отложить».
-          // Выключает цепочку лишь «Я проснулся» в приложении (markAwake).
-          const button = last ? labels.stop : (labels.snooze || labels.stop);
-          kitIds.push({ id: await NoorAlarm.schedule(time, labels.title, button, SOUND), day: window.date });
-        } else {
-          level = await scheduleNotification({ title: labels.title, body: labels.body, sound: SOUND,
-            data: { tag: TAG, day: window.date } }, new Date(time));
-        }
-        scheduled += 1;
-        if (next == null || time < next) next = time;
-      } catch (e) {
-        error = String(e?.message || e);
+  })).filter(w => w.to > now && w.date !== awakeDate)
+    .sort((a, b) => a.from - b.from);
+  const windows = candidates.filter(validFajrWindow);
+  const invalid = candidates.length !== windows.length;
+  const upcoming = windows.filter(w => Math.max(w.from, w.to - LAST_CALL_MIN * 60000) > now)
+    .slice(0, kit ? 7 : 3);
+  // При неполном графике не уничтожаем ранее поставленные сигналы.
+  if (!upcoming.length) {
+    await saveStatus({ count: 0, reason: invalid ? 'error' : 'none' });
+    return 0;
+  }
+  const plan = upcoming.flatMap((w, index) => {
+    const times = ringTimes(w, settings.interval, kit).filter(time => time > now);
+    // В первую очередь защищаем начало каждого утра, затем последний
+    // звонок. Частые повторы нужны прежде всего на ближайшие три утра.
+    return times.map((time, i) => ({
+      time, day: w.date, last: i === times.length - 1,
+      priority: i === 0 ? 0 : i === times.length - 1 ? 1 : 2,
+      backup: index < 3 && (i < NOTIF_FIRST_RINGS || i === times.length - 1),
+    })).filter(r => index < 3 || r.priority < 2);
+  }).sort((a, b) => a.priority - b.priority || a.time - b.time);
+
+  const scheduled = new Map();
+  if (kit) {
+    // Читаем фактическое состояние iOS. Ошибка чтения не равна пустому списку.
+
+    const wanted = new Map(plan.map(r => [r.time, r.day]));
+    const ids = [];
+    const obsolete = [];
+    for (const [id, time] of Object.entries(snapshot)) {
+      const day = wanted.get(time);
+      if (day && !scheduled.has(time)) {
+        ids.push({ id, day, time });
+        scheduled.set(time, 'alarmkit');
+      } else if (time > now) obsolete.push(id);
+      else {
+        // При открытии Noor не гасим уже звучащий звонок.
+        const current = windows.find(w => w.from <= time && now < w.to);
+        if (current) ids.push({ id, day: current.date, time });
+        else obsolete.push(id);
       }
     }
+    if (obsolete.length) {
+      try { NoorAlarm.cancel(obsolete); } catch (e) { error = String(e?.message || e); }
+    }
+    for (const { time, day, last } of plan) {
+      if (scheduled.has(time) || time <= Date.now()) continue;
+      try {
+        const button = last ? labels.stop : (labels.snooze || labels.stop);
+        const id = await NoorAlarm.schedule(time, alarmTitle(labels.title, time), button, SOUND);
+        ids.push({ id, day, time });
+        scheduled.set(time, 'alarmkit');
+      } catch (e) { error = String(e?.message || e); }
+    }
+    await saveJSON(KIT_IDS, ids);
   }
-  if (kit) await saveJSON(KIT_IDS, kitIds);
+
+  // Резервируем уведомления только для пропущенных сигналов, максимум 15.
+  const backup = new Map(plan.filter(r => r.backup && !scheduled.has(r.time)).map(r => [r.time, r]));
+  try {
+    const permitted = !backup.size || await ensurePermission();
+    const all = await Notifications.getAllScheduledNotificationsAsync();
+    for (const n of [...all]) {
+      const data = n.content?.data;
+      if (data?.tag !== TAG) continue;
+      if (permitted && backup.has(data.time) && backup.get(data.time).day === data.day) {
+        scheduled.set(data.time, 'notification');
+        backup.delete(data.time);
+      } else await Notifications.cancelScheduledNotificationAsync(n.identifier);
+    }
+    if (backup.size && permitted) {
+      for (const { time, day } of [...backup.values()].sort((a, b) => a.time - b.time)) {
+        if (time <= Date.now()) continue;
+        try {
+          const level = await scheduleNotification({ title: alarmTitle(labels.title, time), body: labels.body, sound: SOUND,
+            data: { tag: TAG, day, time } }, new Date(time));
+          scheduled.set(time, level);
+        } catch (e) { error = String(e?.message || e); }
+      }
+    }
+  } catch (e) { error = String(e?.message || e); }
+  const rings = [...scheduled].sort((a, b) => a[0] - b[0]);
+  const next = rings[0]?.[0] ?? null;
   await saveJSON('fajrAlarmWindows', windows);
-  await saveStatus({ count: scheduled, next, level, error,
-    // Поддержка есть, а разрешения нет — пишем, что работают лишь уведомления.
+  await saveStatus({ count: scheduled.size, rings, next, level: scheduled.get(next) || null, error,
+    partial: !!error || invalid || scheduled.size < plan.length || next !== plan[0]?.time,
     kitDenied: alarmKitSupported() && !kit,
-    reason: scheduled ? null : (error ? 'error' : windows.length ? 'past' : 'none') });
-  return scheduled;
+    reason: scheduled.size ? null : (error || invalid ? 'error' : 'denied') });
+  return scheduled.size;
 }
 // «Проснулся» помнится по дате строки окна, а не по календарной дате «сейчас»:
 // окно строки D может начаться в 23:54 вечера D−1, и отметка, поставленная до
@@ -155,8 +239,8 @@ export async function markAwake() {
   const now = Date.now();
   const day = windows.find(w => now >= w.from && now < w.to)?.date || localDateKey();
   await saveJSON('fajrAwakeDate', day);
-  const all = await Notifications.getAllScheduledNotificationsAsync();
-  await Promise.all(all.filter(n => n.content?.data?.tag === TAG && n.content?.data?.day === day)
+  const all = await Notifications.getAllScheduledNotificationsAsync().catch(() => []);
+  await Promise.allSettled(all.filter(n => n.content?.data?.tag === TAG && n.content?.data?.day === day)
     .map(n => Notifications.cancelScheduledNotificationAsync(n.identifier)));
   // Оставшиеся системные будильники этого утра больше не нужны.
   await cancelKit(a => a.day === day);

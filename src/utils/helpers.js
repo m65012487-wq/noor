@@ -84,7 +84,7 @@ export async function loadJSON(key, fallback = null) {
   try {
     const raw = await AsyncStorage.getItem(key);
     return raw != null ? JSON.parse(raw) : fallback;
-  } catch (e) {
+  } catch {
     return fallback;
   }
 }

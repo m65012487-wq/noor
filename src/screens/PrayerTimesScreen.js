@@ -36,7 +36,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { formatGregorian, formatHijri } from '../utils/hijri';
 import { useLocation } from '../utils/LocationContext';
 import { useAppSettings, notifSoundFile, adhanNotifSoundFile } from '../utils/AppSettingsContext';
-import { scheduleFajrDays, markAwake, isInAlarmWindow, getFajrAlarmSettings } from '../utils/fajrAlarm';
+import { scheduleFajrDays, markAwake, isInAlarmWindow, getFajrAlarmStatus } from '../utils/fajrAlarm';
 
 // Восход стоит между фаджром и зухром: он завершает время утренней молитвы,
 // и без него в расписании оставался необъяснимый разрыв.
@@ -131,6 +131,8 @@ export default function PrayerTimesScreen({ route }) {
     }).start();
   }, [ringFit, ringScale]);
 
+  const [alarmStatus, setAlarmStatus] = useState(null);
+  const minute = Math.floor(clock.getTime() / 60000);
   const [alarmWindow, setAlarmWindow] = useState(false);
 
   useEffect(() => {
@@ -200,6 +202,19 @@ export default function PrayerTimesScreen({ route }) {
     let cancelled = false;
     updateSchedule(async () => {
       if (cancelled) return;
+      try {
+        await scheduleFajrDays(days, {
+          title: t('fajr_alarm_title'),
+          body: t('fajr_alarm_body'),
+          stop: t('stop'),
+          snooze: t('fajr_alarm_snooze'),
+        });
+        const status = await getFajrAlarmStatus();
+        if (!cancelled) setAlarmStatus(status);
+      } catch {
+        if (!cancelled) setAlarmStatus({ reason: 'error' });
+      }
+      if (cancelled) return;
       await schedulePrayerReminders({
         timesForDate: date => days.find(day => day.date === localDateKey(date))?.timings,
         reminders, sound: notifSoundFile(notifSound), atTimeSound: adhanNotifSoundFile(adhanNotifSound),
@@ -209,16 +224,17 @@ export default function PrayerTimesScreen({ route }) {
           : minutes === 0 ? t('prayer_notif_time_for', { name: prayerName(p, lang) })
           : t('prayer_notif_minutes_until', { n: minutes, name: prayerName(p, lang) }),
       });
-      await scheduleFajrDays(days, {
-        title: t('fajr_alarm_title'),
-        body: t('fajr_alarm_body'),
-        stop: t('stop'),
-        snooze: t('fajr_alarm_snooze'),
-      });
-      if (!cancelled) setAlarmWindow(await isInAlarmWindow() && (await getFajrAlarmSettings()).enabled);
     }).catch(() => { if (!cancelled) setError(t('prayer_notif_update_failed')); });
     return () => { cancelled = true; };
   }, [days, reminders, notifSound, adhanNotifSound, lang, t]);
+
+  useEffect(() => {
+    let active = true;
+    if (alarmStatus && alarmStatus.reason !== 'off') {
+      isInAlarmWindow().then(value => { if (active) setAlarmWindow(value); });
+    } else setAlarmWindow(false);
+    return () => { active = false; };
+  }, [minute, alarmStatus]);
 
   useEffect(() => {
     const events = prayerEvents(days, clock);
@@ -285,7 +301,7 @@ export default function PrayerTimesScreen({ route }) {
                 вернётся в начало, и подтверждение можно повторить. */}
             <SlideToConfirm label={t('slide_awake')} accessibilityLabel={t('im_awake')}
               accessibilityHint={t('im_awake_hint')}
-              onConfirm={async () => { await updateSchedule(markAwake); setAlarmWindow(false); }} />
+              onConfirm={async () => { await updateSchedule(markAwake); setAlarmWindow(false); setAlarmStatus(null); setRefresh(v => v + 1); }} />
           </GlassView>
         )}
         <View style={styles.header}>
@@ -448,7 +464,8 @@ export default function PrayerTimesScreen({ route }) {
         <LocationPicker visible={pickerOpen} onClose={() => setPickerOpen(false)} />
         <SettingsModal visible={settingsOpen || alarmSettingsOpen} alarmOnly={alarmSettingsOpen}
           onClose={() => { setSettingsOpen(false); setAlarmSettingsOpen(false); }}
-          onFajrAlarmChange={() => setRefresh(v => v + 1)} />
+          alarmStatus={alarmStatus}
+          onFajrAlarmChange={() => { setAlarmStatus(null); setRefresh(v => v + 1); }} />
         <PrayerReminderSheet prayer={reminderPrayer} onClose={() => setReminderPrayer(null)} />
         <CalendarSheet visible={calendarOpen} onClose={() => setCalendarOpen(false)} />
       </ScreenWrapper>

@@ -35,6 +35,9 @@ enum NoorAlarmKit {
   }
 
   static func schedule(at date: Date, title: String, stop: String, sound: String?) async throws -> String {
+    guard date > Date() else {
+      throw NSError(domain: "NoorAlarm", code: 2, userInfo: [NSLocalizedDescriptionKey: "Fajr alarm time already passed"])
+    }
     let id = UUID()
     let stopButton = AlarmButton(
       text: LocalizedStringResource(stringLiteral: stop),
@@ -115,6 +118,22 @@ public class NoorAlarmModule: Module {
       #if canImport(AlarmKit)
       if #available(iOS 26.0, *) { NoorAlarmKit.cancelAll() }
       #endif
+    }
+
+    // A snapshot also recovers alarms created before JS could persist their IDs.
+    Function("fixedTimes") { () throws -> [String: Double] in
+      #if canImport(AlarmKit)
+      if #available(iOS 26.0, *) {
+        var times: [String: Double] = [:]
+        for alarm in try AlarmManager.shared.alarms {
+          if case .fixed(let date) = alarm.schedule {
+            times[alarm.id.uuidString] = (date.timeIntervalSince1970 * 1000).rounded()
+          }
+        }
+        return times
+      }
+      #endif
+      return [:]
     }
 
     Function("count") { () -> Int in

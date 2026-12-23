@@ -32,12 +32,6 @@ function dumKbrTimes(lat, lng, region, country, date) {
   return officialTimes('ru-kbr', { lat, lng, region, country }, date) || computeDumKbr(lat, lng, date);
 }
 
-// Map our internal method ids -> Aladhan numeric method.
-const ALADHAN_METHOD = {
-  mwl: 3, isna: 2, egypt: 5, makkah: 4, karachi: 1, dubai: 8, kuwait: 9,
-  qatar: 10, turkey: 13, tehran: 7, singapore: 11, moonsighting: 15, russia: 14,
-};
-
 async function fetchAladhan(lat, lng, methodNum, school, date = new Date()) {
   let tz = '';
   try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch {}
@@ -58,19 +52,6 @@ async function fetchAladhan(lat, lng, methodNum, school, date = new Date()) {
     if (!time) throw new Error('Invalid time from provider');
     return [name, time];
   }));
-}
-
-// Detect if the user is in Russia (by timezone) for the 'auto' source.
-function isRussia() {
-  try {
-    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
-    return tz.startsWith('Europe/Mosc') || tz.startsWith('Europe/Kaliningrad') ||
-      tz.startsWith('Asia/Yekaterinburg') || tz.startsWith('Asia/Novosibirsk') ||
-      tz.startsWith('Asia/Krasnoyarsk') || tz.startsWith('Asia/Irkutsk') ||
-      tz.startsWith('Asia/Vladivostok') || tz.startsWith('Asia/Omsk') ||
-      tz.startsWith('Asia/Yakutsk') || tz.startsWith('Asia/Magadan') ||
-      tz.startsWith('Europe/Samara') || tz.startsWith('Asia/Barnaul');
-  } catch { return false; }
 }
 
 // Available time sources the user can pick explicitly.

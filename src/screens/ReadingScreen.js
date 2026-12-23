@@ -24,7 +24,8 @@ import { surahMeaning } from '../constants/surahNames';
 import { hapticLight, hapticSuccess } from '../utils/haptics';
 import { useAppSettings } from '../utils/AppSettingsContext';
 import { publishStreak } from '../utils/widgetBridge';
-import { advanceStreak, canOfferTree, consecutiveGoalDays, hasTreeProtection, streakStatus, FREEZE_MAX } from '../utils/streakFreeze';
+import { creditReadingGoal } from '../utils/readingGoal';
+import { canOfferTree, hasTreeProtection, streakStatus, FREEZE_MAX } from '../utils/streakFreeze';
 import { useTabSwipe } from '../utils/useTabSwipe';
 
 const TOTAL_AYAHS = 6236;
@@ -56,6 +57,7 @@ export default function ReadingScreen() {
   const [list, setList] = useState(null);
   const [pos, setPos] = useState({ surah: 1, ayah: 1 });
   const [surahData, setSurahData] = useState(null);
+  const [attempt, setAttempt] = useState(0);
   const [loading, setLoading] = useState(true);
   const [streak, setStreak] = useState(0);
   const [freezes, setFreezes] = useState(0);
@@ -90,12 +92,13 @@ export default function ReadingScreen() {
     (async () => {
       try {
         const l = await getSurahList();
-        setList(l);
+
         const saved = await loadJSON('readingPos', { surah: 1, ayah: 1 });
         setPos(saved);
-      } catch {}
+        setList(l);
+      } catch { setLoading(false); }
     })();
-  }, []);
+  }, [attempt]);
 
   useEffect(() => {
     if (!focused) return undefined;
@@ -138,7 +141,7 @@ export default function ReadingScreen() {
       if (mounted) setLoading(false);
     })();
     return () => { mounted = false; stopAudio(); setPlaying(false); };
-  }, [pos.surah, list, translationId]);
+  }, [pos.surah, list, translationId, attempt]);
 
   const ayah = surahData
     ? (surahData.ayahs.find((a) => a.number === pos.ayah) || surahData.ayahs[pos.ayah - 1])
@@ -206,16 +209,9 @@ export default function ReadingScreen() {
     setReadToday(newCount);
     // Daily goal reached exactly now?
     if (newCount === dailyGoal) { setGoalDone(true); hapticSuccess(); }
-    const history = await loadJSON('goalHistory', {});
-    if (!history[readingDay] && newCount >= dailyGoal) {
-      history[readingDay] = true;
-      await saveJSON('goalHistory', history);
-      const reading = await loadStreakForDay(readingDay, protection);
-      const result = advanceStreak({ ...reading, consecutiveDays: consecutiveGoalDays(history, readingDay) });
+    const result = await creditReadingGoal(readingDay, dailyGoal, protection);
+    if (result) {
       setOfferFor(null);
-      await saveJSON('streakCount', result.streak);
-      await saveJSON('streakFreezes', result.freezes);
-      await saveJSON('lastGoalDay', readingDay);
       setStreak(result.streak);
       setFreezes(result.freezes);
       // Потратилась и выдалась в один день — показываем обе строки.
@@ -285,7 +281,7 @@ export default function ReadingScreen() {
     try {
       const map = await getSurahAudio(posRef.current.surah, reciterId);
       const url = map[posRef.current.ayah];
-      if (url) { setPlaying(true); await playUrl(url, () => setPlaying(false)); }
+      if (url) { setPlaying(true); if (!await playUrl(url, () => setPlaying(false))) setPlaying(false); }
     } catch {}
   }
 
@@ -360,7 +356,12 @@ export default function ReadingScreen() {
 
       {/* Ayah card — swipeable, scrollable inside */}
       <View style={{ flex: 1 }} {...panResponder.panHandlers}>
-        {loading || !ayah ? (
+        {!loading && !ayah ? (
+          <TouchableOpacity accessibilityRole="button" onPress={() => { setLoading(true); setAttempt(n => n + 1); }}
+            style={{ flex: 1, justifyContent: 'center' }}>
+            <Text style={styles.todayHint}>{t('quran_load_error')} · {t('quiz_retry')}</Text>
+          </TouchableOpacity>
+        ) : loading ? (
           <View style={{ flex: 1, justifyContent: 'center' }}>
             <ActivityIndicator color={COLORS.accent} size="large" />
           </View>

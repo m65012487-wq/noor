@@ -1,7 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { StyleSheet, View, ScrollView, TouchableOpacity, ActivityIndicator, ImageBackground } from 'react-native';
+import { StyleSheet, View, ScrollView, TouchableOpacity, ActivityIndicator } from 'react-native';
 import Text from '../components/AppText';
-import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Icon from '../components/Icon';
 import GlassIconButton from '../components/GlassIconButton';
@@ -23,7 +22,7 @@ export default function SurahReaderScreen({ route, navigation }) {
   const { surah, jumpToAyah, friday } = route.params;
   // Пятничное чтение Аль-Кахф ведёт свой учёт (fridayKahf.js) и не трогает
   // «последнее прочитанное» вкладки Коран — как и ежедневное чтение.
-  const setLastRead = (info) => { if (!friday) saveLastRead(info); };
+  const setLastRead = React.useCallback(info => { if (!friday) saveLastRead(info); }, [friday]);
   const kahfSeen = useRef(0);
   const viewH = useRef(0);
   // Дочитанным считается аят, который поднялся выше нижней пятой части экрана.
@@ -42,7 +41,7 @@ export default function SurahReaderScreen({ route, navigation }) {
   const accent = appearance?.accent || COLORS.accent;
   const tintRgba = (a) => `rgba(${tint},${a})`;
   const [data, setData] = useState(null);
-  const [audioMap, setAudioMap] = useState({});
+  const playback = useRef({ token: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [playingAyah, setPlayingAyah] = useState(null);
@@ -79,6 +78,12 @@ export default function SurahReaderScreen({ route, navigation }) {
 
   useEffect(() => {
     let mounted = true;
+    const session = playback.current;
+    setLoading(true);
+    setData(null);
+    setError(false);
+    setPlayingAll(false);
+    setPlayingAyah(null);
     (async () => {
       try {
         setBookmarks(await getBookmarks());
@@ -86,11 +91,11 @@ export default function SurahReaderScreen({ route, navigation }) {
         if (!mounted) return;
         setData(d);
         setLastRead({ surahNumber: surah.number, name: surah.englishName, ayah: jumpToAyah || 1 });
-      } catch (e) { setError(true); }
+      } catch { if (mounted) setError(true); }
       if (mounted) setLoading(false);
     })();
-    return () => { mounted = false; stopAudio(); };
-  }, [translationId, reciterId]);
+    return () => { mounted = false; session.token++; stopAudio(); };
+  }, [translationId, reciterId, surah.number, surah.englishName, jumpToAyah, setLastRead]);
 
   const restoredAyah = useRef(null);
   function restoreAyah() {
@@ -100,36 +105,44 @@ export default function SurahReaderScreen({ route, navigation }) {
     requestAnimationFrame(() => scrollRef.current?.scrollTo({ y: Math.max(0, y - 16), animated: false }));
   }
 
-  async function playAyah(n) {
-    let map = audioMap;
-    if (!map[n]) {
-      try { map = await getSurahAudio(surah.number, reciterId); setAudioMap(map); } catch {}
-    }
-    const url = map[n];
-    if (!url) return;
+  async function playAyah(n, all = false) {
+    const token = ++playback.current.token;
+    setPlayingAll(all);
     setPlayingAyah(n);
-    setLastRead({ surahNumber: surah.number, name: surah.englishName, ayah: n });
-    await playUrl(url, () => {
-      if (playingAll && data) {
-        const next = n + 1;
-        if (next <= data.ayahs.length) playAyah(next);
-        else { setPlayingAll(false); setPlayingAyah(null); }
-      } else setPlayingAyah(null);
-    });
+    const reset = () => {
+      if (token === playback.current.token) { setPlayingAll(false); setPlayingAyah(null); }
+    };
+    try {
+      await stopAudio();
+      const map = await getSurahAudio(surah.number, reciterId);
+      async function start(index) {
+        if (token !== playback.current.token) return;
+        if (!map[index]) { reset(); return; }
+        setPlayingAyah(index);
+        setLastRead({ surahNumber: surah.number, name: surah.englishName, ayah: index });
+        const ok = await playUrl(map[index], () => {
+          if (all && map[index + 1]) start(index + 1);
+          else reset();
+        });
+        if (!ok) reset();
+      }
+      await start(n);
+    } catch { reset(); }
   }
 
-  async function toggleAyah(n) {
-    if (playingAyah === n && !playingAll) {
-      await stopAudio(); setPlayingAyah(null);
-    } else {
-      setPlayingAll(false);
-      await playAyah(n);
-    }
+  function stopReader() {
+    playback.current.token++;
+    setPlayingAll(false);
+    setPlayingAyah(null);
+    return stopAudio();
   }
 
-  async function togglePlayAll() {
-    if (playingAll) { await stopAudio(); setPlayingAll(false); setPlayingAyah(null); }
-    else { setPlayingAll(true); playAyah(1); }
+  function toggleAyah(n) {
+    return playingAyah === n && !playingAll ? stopReader() : playAyah(n);
+  }
+
+  function togglePlayAll() {
+    return playingAll ? stopReader() : playAyah(1, true);
   }
 
   async function onBookmark(n) {

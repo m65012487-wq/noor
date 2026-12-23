@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { loadJSON, saveJSON } from './helpers';
-import { TRANSLATIONS, RECITERS, DEFAULTS } from './quranApi';
+import { TRANSLATIONS, DEFAULTS } from './quranApi';
 
 const QuranPrefsContext = createContext(null);
 
@@ -14,13 +14,14 @@ export function QuranPrefsProvider({ lang, children }) {
   // Размер текста один на читалку суры и ежедневное чтение: человек выбирает
   // его там, где читает суру, а в ежедневном чтении он просто совпадает.
   const [fontScale, setFontScaleState] = useState(1);
+  const initialLanguage = React.useRef(lang);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
     (async () => {
       const savedT = await loadJSON('quranTranslation', null);
       const savedR = await loadJSON('quranReciter', null);
-      const fallback = (TRANSLATIONS[lang] || TRANSLATIONS.en)[0].id;
+      const fallback = (TRANSLATIONS[initialLanguage.current] || TRANSLATIONS.en)[0].id;
       setTranslationId(savedT || fallback);
       setReciterId(savedR || DEFAULTS.audio);
       setShowArabic(await loadJSON('quranShowArabic', true));

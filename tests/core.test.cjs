@@ -632,7 +632,7 @@ test('alarm plans future mornings, and waking cancels only that day', async () =
 test('on iOS 26 the Fajr alarm uses system alarms, and waking cancels only that morning', async () => {
   const stored = { fajrAlarmEnabled: true, fajrAlarmInterval: 5 };
   const kit = new Map(); let n = 0; const notes = [];
-  const NoorAlarm = { isSupported: () => true, authorize: async () => 'authorized',
+  const NoorAlarm = { fixedTimes: () => Object.fromEntries([...kit].map(([id, a]) => [id, a.time])), isSupported: () => true, authorize: async () => 'authorized',
     schedule: async (time, title, stop, sound) => { const id = 'a' + n++; kit.set(id, { time, title, stop, sound }); return id; },
     cancel: ids => ids.forEach(id => kit.delete(id)), cancelAll: () => kit.clear() };
   const alarm = loader({
@@ -645,10 +645,16 @@ test('on iOS 26 the Fajr alarm uses system alarms, and waking cancels only that 
   const days = Array.from({ length: 3 }, (_, i) => { const date = new Date(); date.setDate(date.getDate() + i + 1);
     return { date: dates.localDateKey(date), timings: { Fajr: '05:00', Sunrise: '06:00' } }; });
   const labels = { title: 'Fajr', body: 'Wake', stop: 'Stop', snooze: 'Snooze' };
+  const stale = new Date(); stale.setDate(stale.getDate() - 1); stale.setHours(12, 0, 0, 0);
+  kit.set('stale', { time: +stale });
+  const wrong = new Date(); wrong.setDate(wrong.getDate() + 1); wrong.setHours(22, 0, 0, 0);
+  kit.set('wrong', { time: +wrong });
   // Системный будильник звенит всё окно: 05:00…05:40 через 5 минут и 05:45
   // (за 15 минут до восхода) — 10 звонков на утро, пока не нажато «Я проснулся».
   assert.equal(await alarm.scheduleFajrDays(days, labels), 30);
   assert.equal(kit.size, 30);
+  assert.ok(!kit.has('stale') && !kit.has('wrong'));
+  assert.match(kit.get('a0').title, /05:00$/);
   assert.equal(notes.length, 0);
   assert.ok([...kit.values()].every(a => a.sound === 'alarm.wav' && a.time > Date.now()));
   // Кнопка экрана будильника лишь откладывает; «Стоп» — только у последнего звонка утра.
@@ -656,6 +662,11 @@ test('on iOS 26 the Fajr alarm uses system alarms, and waking cancels only that 
   const lastOfMorning = [...kit.values()].filter(a => a.stop === 'Stop').map(a => new Date(a.time));
   assert.ok(lastOfMorning.every(d => d.getHours() === 5 && d.getMinutes() === 45));
   assert.equal((await alarm.getFajrAlarmStatus()).level, 'alarmkit');
+  await alarm.scheduleFajrDays(days, labels);
+  assert.equal(n, 30, 'refresh keeps matching system alarms');
+  kit.delete('a0');
+  await alarm.scheduleFajrDays(days, labels);
+  assert.equal(n, 31, 'only a missing alarm is restored');
   // «Проснулся» в окне первого утра снимает только его звонки.
   const realNow = Date.now;
   Date.now = () => stored.fajrAlarmWindows[0].from + 60000;
@@ -664,6 +675,61 @@ test('on iOS 26 the Fajr alarm uses system alarms, and waking cancels only that 
   // Повторное планирование не плодит будильники: старые снимаются.
   await alarm.scheduleFajrDays(days, labels);
   assert.equal(kit.size, 20);
+});
+test('Fajr rejects daytime and implausible overnight windows but accepts northern timetables', () => {
+  const { validFajrWindow } = loader({
+    'expo-notifications': {}, '../../modules/noor-alarm': {}, './prayerNotifications': {}, './helpers': {},
+  })('src/utils/fajrAlarm.js');
+  const valid = (Fajr, Sunrise) => {
+    const row = { date: '2026-12-14', timings: { Fajr, Sunrise } };
+    return validFajrWindow({ from: +dates.prayerMoment(row, 'Fajr'), to: +dates.prayerMoment(row, 'Sunrise') });
+  };
+  assert.equal(valid('12:00', '07:30'), false);
+  assert.equal(valid('22:00', '07:30'), false);
+  assert.equal(valid('12:00', '13:30'), false);
+  assert.equal(valid('23:54', '03:48'), true);
+  for (const row of require('../assets/prayer-tables/ru-kbr-2026.json').days) {
+    assert.ok(valid(...row.split(' ')));
+  }
+});
+test('Fajr schedules first rings before repeats, backs up rejected alarms and preserves a valid plan', async () => {
+  const stored = { fajrAlarmEnabled: true };
+  const kit = new Map(), notes = [];
+  const native = {
+    authorize: async () => 'authorized',
+    fixedTimes: () => Object.fromEntries(kit),
+    schedule: async time => {
+      if (kit.size >= 7) throw Error('maximumLimitReached');
+      kit.set(String(time), time);
+      return String(time);
+    },
+    cancel: ids => ids.forEach(id => kit.delete(id)),
+  };
+  const alarm = loader({
+    'expo-notifications': { getAllScheduledNotificationsAsync: async () => [...notes],
+      scheduleNotificationAsync: async x => notes.push(x), SchedulableTriggerInputTypes: { DATE: 'date' } },
+    './prayerNotifications': { ensurePermission: async () => true },
+    '../../modules/noor-alarm': { __esModule: true, default: native, alarmKitSupported: () => true },
+    './helpers': { loadJSON: async (k, f) => stored[k] ?? f, saveJSON: async (k, v) => { stored[k] = v; } },
+  })('src/utils/fajrAlarm.js');
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const date = new Date(); date.setDate(date.getDate() + i + 1);
+    return { date: dates.localDateKey(date), timings: { Fajr: '05:00', Sunrise: '06:00' } };
+  });
+  await alarm.scheduleFajrDays(days, {});
+  assert.equal(kit.size, 7);
+  assert.ok([...kit.values()].every(time => new Date(time).getMinutes() === 0));
+  assert.equal(notes.length, 12);
+  assert.ok(stored.fajrAlarmStatus.partial);
+  await alarm.scheduleFajrDays(days, {});
+  assert.equal(notes.length, 12);
+  await alarm.scheduleFajrDays([], {});
+  assert.equal(kit.size, 7);
+  kit.clear();
+  native.schedule = async () => { throw Error('unavailable'); };
+  await alarm.scheduleFajrDays(days, {});
+  assert.equal(notes.length, 15);
+  assert.notEqual(stored.fajrAlarmStatus.level, 'alarmkit');
 });
 test('the letter name is voiced in the interface language; other recordings are shared', () => {
   const course = loader()('src/constants/alphabetCourse.js');
@@ -2477,4 +2543,104 @@ test('unfinished al-Kahf carries over, preserves the furthest ayah, and resets a
   for (const key of ['readingPos', 'readProgress', 'goalHistory', 'streakCount', 'lastGoalDay']) assert.ok(!store.has(key), key);
   // следующая пятница — с нуля
   assert.deepEqual(await kahf.loadKahf(new Date(2026, 9, 23, 10, 0)), { friday: '2026-10-23', ayah: 0, done: false });
+});
+
+test('Fajr preserves alarms on invalid data, falls back on snapshot failure and advances next time', async () => {
+  const values = { fajrAlarmEnabled: true };
+  const notes = [];
+  const alarms = new Map();
+  const native = {
+    authorize: async () => 'authorized',
+    fixedTimes: () => Object.fromEntries(alarms),
+    schedule: async t => { alarms.set(String(t), t); return String(t); },
+    cancel: ids => ids.forEach(id => alarms.delete(id)),
+  };
+  const api = loader({
+    'expo-notifications': { getAllScheduledNotificationsAsync: async () => [...notes],
+      scheduleNotificationAsync: async n => notes.push(n), SchedulableTriggerInputTypes: { DATE: 'date' } },
+    './prayerNotifications': { ensurePermission: async () => true },
+    '../../modules/noor-alarm': { __esModule: true, default: native, alarmKitSupported: () => true },
+    './helpers': { loadJSON: async (k, f) => values[k] ?? f, saveJSON: async (k, v) => { values[k] = v; } },
+  })('src/utils/fajrAlarm.js');
+  const days = [1, 2, 3].map(d => ({ date: '2090-01-0' + d, timings: { Fajr: '06:00', Sunrise: '07:30' } }));
+  await api.scheduleFajrDays(days, {});
+  assert.equal(alarms.size, 48);
+  const status = values.fajrAlarmStatus;
+  assert.equal(api.nextFajrRing(status, status.next)[0], status.next + 300000);
+  await api.scheduleFajrDays(days.map(d => ({ ...d, timings: { Fajr: '22:00', Sunrise: '07:30' } })), {});
+  assert.equal(alarms.size, 48);
+  native.fixedTimes = () => { throw Error('snapshot'); };
+  await api.scheduleFajrDays(days, {});
+  assert.equal(notes.length, 15);
+  assert.equal(alarms.size, 48);
+  assert.ok(values.fajrAlarmStatus.partial);
+});
+
+test('lowering the goal credits today exactly once and unlocks the seventh day shield', async () => {
+  const day = '2026-12-07';
+  const values = { readProgress: { [day]: 3 }, lastGoalDay: '2026-12-06', streakCount: 6,
+    goalHistory: Object.fromEntries([1,2,3,4,5,6].map(i => ['2026-12-0' + i, true])) };
+  const api = loader({ '@react-native-async-storage/async-storage': {
+    getItem: async k => JSON.stringify(values[k]), multiSet: async entries => {
+      for (const [k,v] of entries) values[k] = JSON.parse(v);
+    },
+  } })('src/utils/readingGoal.js');
+  assert.equal(await api.creditReadingGoal(day, 5), null);
+  const credited = await Promise.all([api.creditReadingGoal(day, 3), api.creditReadingGoal(day, 1)]);
+  assert.equal(credited.filter(Boolean).length, 1);
+  assert.equal(values.streakCount, 7);
+  assert.equal(values.streakFreezes, 1);
+  assert.equal(values.lastGoalDay, day);
+});
+
+test('selected Russian edition is used online and downloaded editions work offline', async t => {
+  const cache = new Map();
+  const api = loader({ '@react-native-async-storage/async-storage': {
+    getItem: async k => cache.get(k), setItem: async (k,v) => cache.set(k,v),
+  } })('src/utils/quranApi.js');
+  const requests = [];
+  t.mock.method(global, 'fetch', async url => {
+    requests.push(url);
+    const editions = url.split('/').pop().split(',');
+    return { ok: true, json: async () => ({ data: editions.map(id => ({
+      ayahs: [{ numberInSurah: 1, text: id }],
+    })) }) };
+  });
+  for (const { id } of api.TRANSLATIONS.ru.slice(1)) {
+    assert.equal((await api.getSurah(1, id, true)).ayahs[0].en, id);
+  }
+  assert.equal(requests.length, 5);
+  cache.set('qdl:ru.osmanov', JSON.stringify({ 1: Object.fromEntries([1,2,3,4,5,6,7].map(n => [n,'saved' + n])) }));
+  assert.equal((await api.getSurah(1, 'ru.osmanov', false)).ayahs[6].en, 'saved7');
+  assert.equal((await api.getSurah(1, 'ru.kuliev', false)).ayahs.length, 7);
+  assert.equal(requests.length, 5);
+});
+
+test('reciter stores real audio files, resumes after a failure and plays without network', async t => {
+  const files = new Set(), cache = new Map();
+  const fs = { documentDirectory: 'file:///local/', makeDirectoryAsync: async () => {},
+    readDirectoryAsync: async path => [...files].filter(f => f.startsWith(path)).map(f => f.slice(path.length)),
+    downloadAsync: async (url, dest) => { files.add(dest); return { status: 200 }; },
+    getInfoAsync: async () => ({ size: 1024 }), deleteAsync: async path => files.delete(path),
+    moveAsync: async ({ from, to }) => { files.delete(from); files.add(to); } };
+  const loadModule = loader({ 'expo-file-system/legacy': fs, '@react-native-async-storage/async-storage': {
+    getItem: async k => cache.get(k), setItem: async (k,v) => cache.set(k,v),
+  } });
+  const api = loadModule('src/utils/quranDownload.js');
+  const surahs = loadModule('src/utils/quranLocal.js').getSurahListLocal().map(s => ({
+    number: s.number, ayahs: Array.from({ length: s.numberOfAyahs }, (_, i) => ({ numberInSurah: i+1, audio: 'https://example.org/a.mp3' })),
+  }));
+  const fetchMock = t.mock.method(global, 'fetch', async () => ({ ok: true, json: async () => ({ data: { surahs } }) }));
+  const id = 'ar.alafasy';
+  surahs[1].ayahs[0].audio = null;
+  assert.equal(await api.downloadReciter(id), false);
+  assert.equal(await api.isReciterDownloaded(id), false);
+  assert.equal((await api.localAudioMap(id, 1))[7], 'file:///local/noor-audio-ar.alafasy/1/7.mp3');
+  surahs[1].ayahs[0].audio = 'https://example.org/a.mp3';
+  assert.equal(await api.downloadReciter(id), true);
+  assert.equal(files.size, 6236);
+  assert.equal(await api.isReciterDownloaded(id), true);
+  const map = await loadModule('src/utils/quranApi.js').getSurahAudio(2, id);
+  assert.ok(map[286].endsWith('/2/286.mp3'));
+  assert.equal(fetchMock.mock.callCount(), 2);
 });

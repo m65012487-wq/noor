@@ -1,3 +1,4 @@
+import { getDownloaded, localAudioMap } from './quranDownload';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 // AlQuran Cloud — free, no key, no rate limit. Base:
@@ -82,9 +83,14 @@ async function cachedFetch(url, cacheKey) {
     const cached = await AsyncStorage.getItem(cacheKey);
     if (cached) return JSON.parse(cached);
   } catch {}
-  const res = await fetch(url);
-  if (!res.ok) throw new Error('Network error ' + res.status);
-  const json = await res.json();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 9000);
+  let json;
+  try {
+    const res = await fetch(url, { signal: controller.signal });
+    if (!res.ok) throw new Error('Network error ' + res.status);
+    json = await res.json();
+  } finally { clearTimeout(timer); }
   try {
     await AsyncStorage.setItem(cacheKey, JSON.stringify(json));
   } catch {}
@@ -118,31 +124,24 @@ export async function getSurahList() {
 // Get a surah in several editions at once: arabic + translation + transliteration.
 // Returns merged ayahs joined by ayah number.
 export async function getSurah(surahNumber, translationId, withTransliteration = true) {
-  // Local-first: Russian translations are bundled offline (Tanzil text).
-  // Any ru.* choice serves the bundled RU edition instantly; other languages use the API.
-  if (translationId && translationId.startsWith('ru.')) {
-    try {
-      const { getSurahLocal } = require('./quranLocal');
-      const local = getSurahLocal(surahNumber);
-      if (local) {
-        // Optionally enrich with transliteration from API in the background-free way:
-        if (withTransliteration) {
-          try {
-            const cacheKey = `quran:translit:${surahNumber}`;
-            const json = await fetchWithRetry(
-              `${BASE}/surah/${surahNumber}/editions/${DEFAULTS.transliteration}`,
-              cacheKey
-            );
-            const tl = json.data[0].ayahs;
-            local.ayahs = local.ayahs.map((a, i) => ({ ...a, tr: tl[i] ? tl[i].text : '' }));
-          } catch {} // offline: show without transliteration
-        }
-        return local;
-      }
-    } catch {}
+  const local = require('./quranLocal').getSurahLocal(surahNumber);
+  const saved = (await getDownloaded(translationId))?.[surahNumber];
+  const downloaded = local && saved && local.ayahs.every(a => !!saved[a.number]);
+  if (local && (downloaded || translationId === 'ru.kuliev')) {
+    if (downloaded) local.ayahs.forEach(a => { a.en = saved[a.number]; });
+    if (withTransliteration) {
+      try {
+        const json = await fetchWithRetry(
+          `${BASE}/surah/${surahNumber}/editions/${DEFAULTS.transliteration}`,
+          `quran:translit:${surahNumber}`, 1);
+        const tl = (json.data[0] || json.data).ayahs;
+        local.ayahs.forEach((a, i) => { a.tr = tl[i]?.text || ''; });
+      } catch { /* Скачанный текст доступен без сети. */ }
+    }
+    return local;
   }
   const editions = [DEFAULTS.arabic, translationId];
-  if (withTransliteration) editions.push(DEFAULTS.transliteration);
+  if (withTransliteration && translationId !== DEFAULTS.transliteration) editions.push(DEFAULTS.transliteration);
   const editionStr = editions.join(',');
   const cacheKey = `quran:surah:${surahNumber}:${editionStr}`;
   const json = await fetchWithRetry(
@@ -153,7 +152,7 @@ export async function getSurah(surahNumber, translationId, withTransliteration =
   const data = json.data; // array, one entry per edition, same order as requested
   const arabic = data[0].ayahs;
   const translation = data[1].ayahs;
-  const translit = withTransliteration ? data[2].ayahs : null;
+  const translit = withTransliteration && data[2] ? data[2].ayahs : null;
 
   const merged = arabic.map((a, i) => ({
     number: a.numberInSurah,
@@ -174,6 +173,8 @@ export async function getSurah(surahNumber, translationId, withTransliteration =
 
 // Build audio URL list for a surah from an audio edition. Cached.
 export async function getSurahAudio(surahNumber, reciterId) {
+  const files = await localAudioMap(reciterId, surahNumber);
+  if (files) return files;
   const cacheKey = `quran:audio:${surahNumber}:${reciterId}`;
   const json = await fetchWithRetry(
     `${BASE}/surah/${surahNumber}/${reciterId}`,
@@ -205,7 +206,7 @@ export async function searchAyahs(keyword, editionId, limit = 20) {
       ayah: m.numberInSurah,
       text: m.text,
     }));
-  } catch (e) { return []; }
+  } catch { return []; }
 }
 
 // ---- Word-by-word (quran.com API v4, cached forever) ----

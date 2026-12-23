@@ -9,30 +9,13 @@ export function LocationProvider({ children }) {
   const [status, setStatus] = useState('init'); // init | ok | denied | error
   const [ready, setReady] = useState(false);
 
-  useEffect(() => {
-    (async () => {
-      // Use a previously chosen/cached location first for instant load.
-      const saved = await loadJSON('chosenLocation', null);
-      if (saved) {
-        setCoords(saved);
-        setStatus('ok');
-      }
-      // Location permission/GPS can remain pending. Reading and Tasbih must still open.
-      setReady(true);
-      // Место, сохранённое до появления страны, дополняем один раз.
-      if (saved && !saved.country && !saved.geoChecked) await fillPlace(saved);
-      // Then try to refresh from GPS unless user manually picked a city.
-      if (!saved || saved.fromGps) {
-        await requestGps();
-      }
-    })();
-  }, []);
-
-  async function requestGps() {
+  const positionRequest = React.useRef(0);
+  const requestGps = React.useCallback(async () => {
+    const ticket = ++positionRequest.current;
     try {
       const { status: perm } = await Location.requestForegroundPermissionsAsync();
       if (perm !== 'granted') {
-        setStatus((s) => (coords ? s : 'denied'));
+        setStatus((s) => (s === 'ok' ? s : 'denied'));
         return false;
       }
       const loc = await Location.getCurrentPositionAsync({});
@@ -61,15 +44,35 @@ export function LocationProvider({ children }) {
         country,
         fromGps: true,
       };
+      if (ticket !== positionRequest.current) return false;
       setCoords(c);
       setStatus('ok');
       await saveJSON('chosenLocation', c);
       return true;
-    } catch (e) {
-      setStatus((s) => (coords ? s : 'error'));
+    } catch {
+      setStatus((s) => (s === 'ok' ? s : 'error'));
       return false;
     }
-  }
+  }, []);
+
+  useEffect(() => {
+    (async () => {
+      // Use a previously chosen/cached location first for instant load.
+      const saved = await loadJSON('chosenLocation', null);
+      if (saved) {
+        setCoords(saved);
+        setStatus('ok');
+      }
+      // Location permission/GPS can remain pending. Reading and Tasbih must still open.
+      setReady(true);
+      // Место, сохранённое до появления страны, дополняем один раз.
+      if (saved && !saved.country && !saved.geoChecked) await fillPlace(saved);
+      // Then try to refresh from GPS unless user manually picked a city.
+      if (!positionRequest.current && (!saved || saved.fromGps)) {
+        await requestGps();
+      }
+    })();
+  }, [requestGps]);
 
   // Сохранённому месту без страны (выбрано до того, как её стали хранить)
   // допишем страну и недостающий регион обратным геокодированием. Ответ
@@ -97,6 +100,7 @@ export function LocationProvider({ children }) {
   }
 
   async function setManual(c) {
+    positionRequest.current++;
     const chosen = { ...c, fromGps: false };
     setCoords(chosen);
     setStatus('ok');

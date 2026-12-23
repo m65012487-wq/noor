@@ -21,9 +21,10 @@ export async function downloadTranslation(editionId) {
       map[s.number] = {};
       s.ayahs.forEach((a) => { map[s.number][a.numberInSurah] = a.text; });
     });
+    if (surahs.length !== 114 || surahs.reduce((n, s) => n + s.ayahs.length, 0) !== 6236) return false;
     await AsyncStorage.setItem(`qdl:${editionId}`, JSON.stringify(map));
     return true;
-  } catch (e) { return false; }
+  } catch { return false; }
 }
 
 export async function getDownloaded(editionId) {
@@ -44,29 +45,84 @@ export async function getDownloadedAyah(editionId, surah, ayah) {
   return map[surah]?.[ayah] ?? null;
 }
 
-// ---- Reciter download ----
-// Downloads the per-ayah audio URL index for a reciter (lightweight — URLs only,
-// the mp3s still stream but are instantly addressable & cached by the OS).
-export async function isReciterDownloaded(reciterId) {
-  try { return (await AsyncStorage.getItem(`qdlrec:${reciterId}`)) != null; }
-  catch { return false; }
+// Храним относительные имена. Путь к контейнеру iOS меняется при обновлении.
+function directory(fs, id) {
+  if (!fs.documentDirectory || !/^[a-z0-9._-]+$/i.test(id)) throw new Error('Invalid reciter');
+  return fs.documentDirectory + 'noor-audio-' + id + '/';
 }
 
-export async function downloadReciter(reciterId, onProgress) {
+export async function isReciterDownloaded(id) {
+  return (await AsyncStorage.getItem('audioComplete:' + id)) === '1';
+}
+
+export async function localAudioMap(id, surah) {
+  const fs = require('expo-file-system/legacy');
+  const root = directory(fs, id);
+  const count = require('./quranLocal').getSurahListLocal()[surah - 1]?.numberOfAyahs;
   try {
-    const res = await fetch(`${BASE}/quran/${reciterId}`);
-    if (!res.ok) return false;
-    const json = await res.json();
+    const names = new Set(await fs.readDirectoryAsync(root + surah + '/'));
     const map = {};
-    json.data.surahs.forEach((s) => {
-      map[s.number] = {};
-      s.ayahs.forEach((a) => { if (a.audio) map[s.number][a.numberInSurah] = a.audio; });
-    });
-    await AsyncStorage.setItem(`qdlrec:${reciterId}`, JSON.stringify(map));
-    return true;
-  } catch (e) { return false; }
+    for (let i = 1; i <= count; i++) {
+      if (!names.has(i + '.mp3')) return null;
+      map[i] = root + surah + '/' + i + '.mp3';
+    }
+    return count ? map : null;
+  } catch { return null; }
 }
 
-export async function removeReciter(reciterId) {
-  try { await AsyncStorage.removeItem(`qdlrec:${reciterId}`); } catch {}
+const jobs = new Map();
+export function cancelReciter(id) {
+  const job = jobs.get(id);
+  if (job) job.cancelled = true;
+}
+
+export async function downloadReciter(id, onProgress) {
+  if (jobs.has(id)) return false;
+  const job = { cancelled: false };
+  jobs.set(id, job);
+  try {
+    const fs = require('expo-file-system/legacy');
+    const root = directory(fs, id);
+    const res = await fetch(`${BASE}/quran/${id}`);
+    if (!res.ok) return false;
+    const { data } = await res.json();
+    const list = require('./quranLocal').getSurahListLocal();
+    if (data.surahs.length !== list.length) return false;
+    let done = 0;
+    for (const [index, s] of data.surahs.entries()) {
+      if (job.cancelled) return null;
+      if (s.number !== index + 1 || s.ayahs.length !== list[index].numberOfAyahs) return false;
+      const folder = root + s.number + '/';
+      await fs.makeDirectoryAsync(folder, { intermediates: true });
+      const names = new Set(await fs.readDirectoryAsync(folder));
+      for (let i = 0; i < s.ayahs.length; i += 4) {
+        if (job.cancelled) return null;
+        const batch = s.ayahs.slice(i, i + 4);
+        const results = await Promise.allSettled(batch.map(async (a, j) => {
+          const name = (i + j + 1) + '.mp3';
+          if (names.has(name)) return;
+          if (a.numberInSurah !== i + j + 1 || !a.audio) throw new Error('Missing audio');
+          const file = folder + name;
+          const part = file + '.part';
+          await fs.deleteAsync(part, { idempotent: true });
+          const response = await fs.downloadAsync(a.audio.replace(/^http:/, 'https:'), part);
+          if (response.status !== 200 || !(await fs.getInfoAsync(part)).size) throw new Error('Audio download failed');
+          await fs.moveAsync({ from: part, to: file });
+        }));
+        if (results.some(r => r.status === 'rejected')) return false;
+        done += batch.length;
+        onProgress?.(Math.floor(done * 100 / 6236));
+      }
+    }
+    if (done !== 6236) return false;
+    await AsyncStorage.setItem('audioComplete:' + id, '1');
+    return true;
+  } catch { return false; }
+  finally { jobs.delete(id); }
+}
+
+export async function removeReciter(id) {
+  const fs = require('expo-file-system/legacy');
+  await fs.deleteAsync(directory(fs, id), { idempotent: true });
+  await AsyncStorage.multiRemove(['audioComplete:' + id, 'qdlrec:' + id]);
 }

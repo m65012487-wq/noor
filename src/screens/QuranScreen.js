@@ -44,7 +44,7 @@ export default function QuranScreen({ navigation }) {
   useEffect(() => {
     (async () => {
       try { const d = await getSurahList(); setList(d); setFiltered(d); }
-      catch (e) { setError(true); }
+      catch { setError(true); }
       setLoading(false);
     })();
   }, []);

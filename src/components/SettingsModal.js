@@ -13,7 +13,8 @@ import { useAppearance, makeScheme } from '../utils/AppearanceContext';
 import { Sprite, useSproutColors } from '../tasbih/sproutArt';
 import { ADHAN_SOUNDS } from '../utils/adhan';
 import { ASR_SCHOOLS } from '../constants/calcMethods';
-import { getFajrAlarmSettings, setFajrAlarmEnabled, setFajrAlarmInterval, cancelFajrAlarm } from '../utils/fajrAlarm';
+import { updateSchedule } from '../utils/scheduleQueue';
+import { nextFajrRing, getFajrAlarmSettings, setFajrAlarmEnabled, setFajrAlarmInterval, cancelFajrAlarm } from '../utils/fajrAlarm';
 import { describeAutoSource } from '../utils/prayerSource';
 import { useTablesVersion } from '../utils/useOfficialTables';
 import { useLocation } from '../utils/LocationContext';
@@ -141,7 +142,7 @@ function Cell({ active, onPress, style, children }) {
   );
 }
 
-export default function SettingsModal({ visible, onClose, onFajrAlarmChange, alarmOnly = false }) {
+export default function SettingsModal({ visible, onClose, onFajrAlarmChange, alarmStatus, alarmOnly = false }) {
   const { t, lang, setLang } = useLang();
   const { adhanSound, chooseAdhan, notifSound, chooseNotifSound,
     adhanNotifSound, chooseAdhanNotifSound, hijriOffset, chooseHijriOffset,
@@ -240,6 +241,8 @@ export default function SettingsModal({ visible, onClose, onFajrAlarmChange, ala
   }
   function close() { stopAudio(); setPreviewing(null); setLoadingId(null); onClose(); }
 
+  const [nextTime, nextLevel] = nextFajrRing(alarmStatus);
+  const nextAlarm = nextTime ? new Date(nextTime) : null;
   const alarmControls = (
     <>
     <SettingSwitch label={t('fajr_alarm')} hint={t('fajr_alarm_hint')} value={alarmOn}
@@ -248,12 +251,21 @@ export default function SettingsModal({ visible, onClose, onFajrAlarmChange, ala
         setAlarmOn(value);
         try {
           await setFajrAlarmEnabled(value);
-          if (!value) await cancelFajrAlarm();
+          if (!value) await updateSchedule(cancelFajrAlarm);
         } finally {
           onFajrAlarmChange?.();
           setAlarmSaving(false);
         }
       }} />
+    {alarmOn && (
+      <Text accessibilityLiveRegion="polite" style={styles.hintText}>
+        {nextAlarm ? [
+          nextAlarm.toLocaleString(lang, { weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false }),
+          t(nextLevel === 'alarmkit' ? 'alarm_system' : 'alarm_backup'),
+          alarmStatus.partial && t('alarm_partial'),
+        ].filter(Boolean).join(' · ') : t(alarmStatus?.reason === 'denied' ? 'alarm_denied' : 'alarm_unconfirmed')}
+      </Text>
+    )}
     {alarmOn && (
       <View style={styles.intervalRow}>
         <Text style={styles.hintText}>{t('fajr_interval')}: </Text>

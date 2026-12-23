@@ -1,5 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import { loadJSON, saveJSON } from './helpers';
+import { creditReadingGoal } from './readingGoal';
+import { tasbihPersistence } from '../tasbih/persistence';
+import { loadJSON, saveJSON, todayKey } from './helpers';
 import { publishStreak } from './widgetBridge';
 
 const AppSettingsContext = createContext(null);
@@ -85,7 +87,13 @@ export function AppSettingsProvider({ children }) {
     await saveJSON('prayerReminders', next);
   };
   // Новая цель сразу уходит в виджет ударного режима.
-  const chooseGoal = async (g) => { setDailyGoal(g); await saveJSON('dailyGoal', g); publishStreak(); };
+  const chooseGoal = async (g) => {
+    const garden = await tasbihPersistence.load();
+    await creditReadingGoal(todayKey(), g, garden.readingProtection);
+    await saveJSON('dailyGoal', g);
+    setDailyGoal(g);
+    publishStreak();
+  };
 
   if (!ready) return null;
 

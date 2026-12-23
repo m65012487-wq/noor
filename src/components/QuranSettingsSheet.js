@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, TouchableOpacity, StyleSheet } from 'react-native';
+import { Alert, View, TouchableOpacity, StyleSheet } from 'react-native';
 import Text from './AppText';
 import DraggableSheet from './DraggableSheet';
 import { COLORS, SPACING, RADIUS, TYPE } from '../constants/theme';
@@ -10,7 +10,7 @@ import { useAppSettings } from '../utils/AppSettingsContext';
 import { useAppearance } from '../utils/AppearanceContext';
 import { TRANSLATIONS, RECITERS } from '../utils/quranApi';
 import { downloadTranslation, isTranslationDownloaded, removeDownload,
-  downloadReciter, isReciterDownloaded, removeReciter } from '../utils/quranDownload';
+  cancelReciter, downloadReciter, isReciterDownloaded, removeReciter } from '../utils/quranDownload';
 
 function Row({ label, active, onPress, right }) {
   return (
@@ -48,6 +48,7 @@ export default function QuranSettingsSheet({ visible, onClose, displayOnly = fal
   const translations = TRANSLATIONS[lang] || TRANSLATIONS.en;
   const [downloading, setDownloading] = useState(null);
   const [downloaded, setDownloaded] = useState({});
+  const [percent, setPercent] = useState(0);
   const [recDownloading, setRecDownloading] = useState(null);
   const [recDownloaded, setRecDownloaded] = useState({});
 
@@ -64,12 +65,18 @@ export default function QuranSettingsSheet({ visible, onClose, displayOnly = fal
   }, [visible, translations, displayOnly]);
 
   async function toggleReciterDownload(id) {
+    if (recDownloading) {
+      if (recDownloading === id) cancelReciter(id);
+      return;
+    }
     if (recDownloaded[id]) {
-      await removeReciter(id);
+      try { await removeReciter(id); } catch { Alert.alert(t('quran_load_error')); return; }
       setRecDownloaded((d) => ({ ...d, [id]: false }));
     } else {
       setRecDownloading(id);
-      const ok = await downloadReciter(id);
+      setPercent(0);
+      const ok = await downloadReciter(id, setPercent);
+      if (ok === false) Alert.alert(t('quran_load_error'));
       setRecDownloading(null);
       setRecDownloaded((d) => ({ ...d, [id]: ok }));
     }
@@ -82,6 +89,7 @@ export default function QuranSettingsSheet({ visible, onClose, displayOnly = fal
     } else {
       setDownloading(id);
       const ok = await downloadTranslation(id);
+      if (!ok) Alert.alert(t('quran_load_error'));
       setDownloading(null);
       setDownloaded((d) => ({ ...d, [id]: ok }));
     }
@@ -173,13 +181,16 @@ export default function QuranSettingsSheet({ visible, onClose, displayOnly = fal
         ))}
 
         <Text style={styles.section}>{t('reciter')}</Text>
+        <Text style={styles.rowText}>{lang === 'ru'
+          ? 'Полная запись может занять несколько ГБ. Лучше скачивать по Wi-Fi. После паузы нажмите «Скачать» ещё раз.'
+          : 'Full audio may use several GB. Use Wi-Fi. Tap Download again to resume.'}</Text>
         {RECITERS.map((r) => (
           <Row key={r.id} label={r.label} active={reciterId === r.id}
             onPress={() => chooseReciter(r.id)}
             right={
-              <TouchableOpacity onPress={() => toggleReciterDownload(r.id)} style={styles.dlBtn}>
+              <TouchableOpacity disabled={!!recDownloading && recDownloading !== r.id} onPress={() => toggleReciterDownload(r.id)} style={styles.dlBtn}>
                 <Text style={styles.dlText}>
-                  {recDownloading === r.id ? '…' : recDownloaded[r.id] ? '✓ ' + t('downloaded') : '↓ ' + t('download')}
+                  {recDownloading === r.id ? percent + '% · ' + t('cancel') : recDownloaded[r.id] ? '✓ ' + t('downloaded') : '↓ ' + t('download')}
                 </Text>
               </TouchableOpacity>
             } />
@@ -189,7 +200,7 @@ export default function QuranSettingsSheet({ visible, onClose, displayOnly = fal
         <View style={styles.goalRow}>
           {GOALS.map((g) => (
             <TouchableOpacity key={g} style={[styles.goalChip, dailyGoal === g && styles.goalChipActive]}
-              onPress={() => chooseGoal(g)}>
+              onPress={() => chooseGoal(g).catch(() => Alert.alert(t('quran_load_error')))}>
               <Text style={[styles.goalText, dailyGoal === g && styles.goalTextActive]}>{g}</Text>
             </TouchableOpacity>
           ))}

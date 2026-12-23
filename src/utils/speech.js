@@ -14,7 +14,7 @@ export function speakArabic(text) {
     pending = setTimeout(() => {
       pending = null;
       const opts = { language: 'ar', rate: 0.7, pitch: 1.0 };
-      try { Speech.speak(text, opts); } catch (e) {}
+      try { Speech.speak(text, opts); } catch {}
       // Safety retry: if nothing is speaking shortly after, try once more.
       setTimeout(async () => {
         try {
@@ -23,10 +23,10 @@ export function speakArabic(text) {
             Speech.stop();
             Speech.speak(text, opts);
           }
-        } catch (e) {}
+        } catch {}
       }, 260);
     }, 140);
-  } catch (e) {}
+  } catch {}
 }
 
 export function stopSpeech() {
@@ -34,5 +34,5 @@ export function stopSpeech() {
     lastText = null;
     if (pending) { clearTimeout(pending); pending = null; }
     Speech.stop();
-  } catch (e) {}
+  } catch {}
 }
