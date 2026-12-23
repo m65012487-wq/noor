@@ -2630,7 +2630,9 @@ test('reciter stores real audio files, resumes after a failure and plays without
   const surahs = loadModule('src/utils/quranLocal.js').getSurahListLocal().map(s => ({
     number: s.number, ayahs: Array.from({ length: s.numberOfAyahs }, (_, i) => ({ numberInSurah: i+1, audio: 'https://example.org/a.mp3' })),
   }));
-  const fetchMock = t.mock.method(global, 'fetch', async () => ({ ok: true, json: async () => ({ data: { surahs } }) }));
+  const fetchMock = t.mock.method(global, 'fetch', async url => ({
+    ok: true, json: async () => ({ data: surahs[Number(url.split('/').at(-2)) - 1] }),
+  }));
   const id = 'ar.alafasy';
   surahs[1].ayahs[0].audio = null;
   assert.equal(await api.downloadReciter(id), false);
@@ -2642,5 +2644,5 @@ test('reciter stores real audio files, resumes after a failure and plays without
   assert.equal(await api.isReciterDownloaded(id), true);
   const map = await loadModule('src/utils/quranApi.js').getSurahAudio(2, id);
   assert.ok(map[286].endsWith('/2/286.mp3'));
-  assert.equal(fetchMock.mock.callCount(), 2);
+  assert.equal(fetchMock.mock.callCount(), 115); // 2 requests, then 113 unfinished surahs
 });

@@ -4,6 +4,15 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const BASE = 'https://api.alquran.cloud/v1';
 
+async function editionData(path, controller = new AbortController()) {
+  const timer = setTimeout(() => controller.abort(), 20000);
+  try {
+    const res = await fetch(BASE + path, { signal: controller.signal });
+    if (!res.ok) throw new Error('Edition request failed');
+    return (await res.json()).data;
+  } finally { clearTimeout(timer); }
+}
+
 export async function isTranslationDownloaded(editionId) {
   try { return (await AsyncStorage.getItem(`qdl:${editionId}`)) != null; }
   catch { return false; }
@@ -12,10 +21,13 @@ export async function isTranslationDownloaded(editionId) {
 // Fetch the entire edition (all 6236 ayahs) in one request, store compactly.
 export async function downloadTranslation(editionId) {
   try {
-    const res = await fetch(`${BASE}/quran/${editionId}`);
-    if (!res.ok) return false;
-    const json = await res.json();
-    const surahs = json.data.surahs;
+    let surahs;
+    try {
+      surahs = (await editionData('/quran/' + editionId)).surahs;
+    } catch {
+      surahs = [];
+      for (let i = 1; i <= 114; i++) surahs.push(await editionData('/surah/' + i + '/' + editionId));
+    }
     const map = {};
     surahs.forEach((s) => {
       map[s.number] = {};
@@ -73,7 +85,7 @@ export async function localAudioMap(id, surah) {
 const jobs = new Map();
 export function cancelReciter(id) {
   const job = jobs.get(id);
-  if (job) job.cancelled = true;
+  if (job) { job.cancelled = true; job.controller?.abort(); }
 }
 
 export async function downloadReciter(id, onProgress) {
@@ -83,18 +95,21 @@ export async function downloadReciter(id, onProgress) {
   try {
     const fs = require('expo-file-system/legacy');
     const root = directory(fs, id);
-    const res = await fetch(`${BASE}/quran/${id}`);
-    if (!res.ok) return false;
-    const { data } = await res.json();
     const list = require('./quranLocal').getSurahListLocal();
-    if (data.surahs.length !== list.length) return false;
     let done = 0;
-    for (const [index, s] of data.surahs.entries()) {
+    for (const { number, numberOfAyahs } of list) {
       if (job.cancelled) return null;
-      if (s.number !== index + 1 || s.ayahs.length !== list[index].numberOfAyahs) return false;
-      const folder = root + s.number + '/';
+      const folder = root + number + '/';
       await fs.makeDirectoryAsync(folder, { intermediates: true });
       const names = new Set(await fs.readDirectoryAsync(folder));
+      if (Array.from({ length: numberOfAyahs }, (_, i) => names.has((i + 1) + '.mp3')).every(Boolean)) {
+        done += numberOfAyahs;
+        onProgress?.(Math.floor(done * 100 / 6236));
+        continue;
+      }
+      job.controller = new AbortController();
+      const s = await editionData('/surah/' + number + '/' + id, job.controller);
+      if (s.number !== number || s.ayahs.length !== numberOfAyahs) return false;
       for (let i = 0; i < s.ayahs.length; i += 4) {
         if (job.cancelled) return null;
         const batch = s.ayahs.slice(i, i + 4);
@@ -117,7 +132,7 @@ export async function downloadReciter(id, onProgress) {
     if (done !== 6236) return false;
     await AsyncStorage.setItem('audioComplete:' + id, '1');
     return true;
-  } catch { return false; }
+  } catch { return job.cancelled ? null : false; }
   finally { jobs.delete(id); }
 }
 
