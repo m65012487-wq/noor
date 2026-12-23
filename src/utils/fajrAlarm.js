@@ -120,8 +120,19 @@ export async function scheduleFajrDays(days, labels) {
   let error = null;
   try {
     if (await kitAuthorized()) {
-      snapshot = NoorAlarm.fixedTimes();
-      if (!snapshot || typeof snapshot !== 'object') throw new Error('AlarmKit unavailable');
+      if (typeof NoorAlarm.fixedTimes === 'function') {
+        snapshot = NoorAlarm.fixedTimes() ?? null;
+      } else {
+        // Совместимость с версией модуля, у которой доступны только count/cancel.
+        // Сверяем локальный реестр с числом системных звонков. Старые записи
+        // без времени заменяем однократно после проверки нового графика.
+        const saved = await loadJSON(KIT_IDS, []);
+        const pending = saved.filter(a => a.time > Date.now());
+        if (saved.every(a => Number.isFinite(a.time)) && NoorAlarm.count() === pending.length) {
+          snapshot = Object.fromEntries(pending.map(a => [a.id, a.time]));
+        }
+      }
+      if (snapshot !== undefined && (!snapshot || typeof snapshot !== 'object')) throw new Error('AlarmKit unavailable');
       kit = true;
     }
   } catch (e) {
@@ -162,6 +173,11 @@ export async function scheduleFajrDays(days, labels) {
   if (kit) {
     // Читаем фактическое состояние iOS. Ошибка чтения не равна пустому списку.
 
+    if (snapshot === undefined) {
+      if (typeof NoorAlarm.fixedTimes === 'function') throw new Error('Empty AlarmKit response');
+      NoorAlarm.cancelAll();
+      snapshot = {};
+    }
     const wanted = new Map(plan.map(r => [r.time, r.day]));
     const ids = [];
     const obsolete = [];

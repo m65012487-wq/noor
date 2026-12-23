@@ -2646,3 +2646,29 @@ test('reciter stores real audio files, resumes after a failure and plays without
   assert.ok(map[286].endsWith('/2/286.mp3'));
   assert.equal(fetchMock.mock.callCount(), 115); // 2 requests, then 113 unfinished surahs
 });
+
+test('previous iOS bridge migrates unknown IDs once and reuses a matching alarm registry', async () => {
+  const values = { fajrAlarmEnabled: true, fajrAlarmKitIds: [{ id: 'legacy' }] };
+  const alarms = new Set(['legacy']);
+  let resets = 0;
+  const native = {
+    authorize: async () => 'authorized', count: () => alarms.size,
+    schedule: async t => { alarms.add(String(t)); return String(t); },
+    cancel: ids => ids.forEach(id => alarms.delete(id)),
+    cancelAll: () => { alarms.clear(); resets++; },
+  };
+  const api = loader({
+    'expo-notifications': { getAllScheduledNotificationsAsync: async () => [] },
+    './prayerNotifications': { ensurePermission: async () => true },
+    '../../modules/noor-alarm': { __esModule: true, default: native, alarmKitSupported: () => true },
+    './helpers': { loadJSON: async (k, f) => values[k] ?? f, saveJSON: async (k, v) => { values[k] = v; } },
+  })('src/utils/fajrAlarm.js');
+  const days = [{ date: '2090-01-01', timings: { Fajr: '06:00', Sunrise: '07:30' } }];
+  await api.scheduleFajrDays([], {});
+  assert.equal(resets, 0);
+  await api.scheduleFajrDays(days, {});
+  await api.scheduleFajrDays(days, {});
+  assert.equal(resets, 1);
+  assert.equal(alarms.size, 16);
+  assert.equal(values.fajrAlarmStatus.level, 'alarmkit');
+});
